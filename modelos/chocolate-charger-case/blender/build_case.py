@@ -11,22 +11,24 @@ OUT = os.path.normpath(os.path.join(HERE, ".."))
 RENDER = "--render" in sys.argv
 
 # ---------------- medidas (mm) ----------------
-W, D, H = 55.5, 32.0, 92.0        # externo (D inclui o relevo dos gomos)
+W, H = 55.5, 92.0                 # externo
 R_FRONT = 6.0                     # raio dos cantos vistos de frente
 EDGE = 2.0                        # arredondamento das arestas
-RELIEF = 0.6                      # altura dos gomos
-Y_FRONT = -D / 2                  # topo dos gomos (-16.0)
-Y_BASE = Y_FRONT + RELIEF         # face frontal entre gomos (-15.4)
-Y_BACK = D / 2                    # traseira (+16.0)
+RELIEF = 2.6                      # altura dos gomos (bem saltados)
+TAPER = 1.5                       # recuo da lateral inclinada do gomo (forma)
+Y_BASE = -15.4                    # face frontal entre gomos
+Y_FRONT = Y_BASE - RELIEF         # topo dos gomos (-18.0)
+Y_BACK = 16.0                     # traseira
+D = Y_BACK - Y_FRONT              # profundidade total (34.0)
 CW, CD = 49.8, 28.4               # cavidade (carregador 49.3 x 28.0)
 CHG_H = 54.7
 TOP = 2.0                         # parede superior
-MARGIN, GAP = 3.2, 2.0            # gomos
+MARGIN, GAP = 3.2, 1.6            # gomos (medidas na base)
 COLS, ROWS = 3, 4
 GW = (W - 2 * MARGIN - (COLS - 1) * GAP) / COLS      # 15.03
 GH = (H - 2 * MARGIN - (ROWS - 1) * GAP) / ROWS      # 19.90
 SEAM = MARGIN + GH + GAP / 2                          # 24.1 (emenda no sulco)
-LOGO_W, LOGO_DEPTH = 11.0, 0.6    # monograma em cada gomo
+LOGO_W, LOGO_DEPTH = 9.6, 1.0     # monograma gravado no topo de cada gomo
 SL_GAP, SL_WALL, SL_H = 0.2, 1.4, 7.0                 # lingueta da tampa
 SNAP_Z = SEAM + 3.5
 CAP_FLOOR = 2.5
@@ -57,6 +59,15 @@ def add_prism(bm, pts, a0, a1, plane="XZ"):
     vt = [bm.verts.new(v3(p, a1)) for p in pts]
     n = len(pts)
     bm.faces.new(vb); bm.faces.new(vt)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((vb[i], vb[j], vt[j], vt[i]))
+
+def add_loft(bm, p0, a0, p1, a1):
+    """tronco entre dois poligonos XZ (mesmo numero de pontos), em Y de a0 a a1"""
+    vb = [bm.verts.new(Vector((x, a0, z))) for x, z in p0]
+    vt = [bm.verts.new(Vector((x, a1, z))) for x, z in p1]
+    n = len(p0); bm.faces.new(vb); bm.faces.new(vt)
     for i in range(n):
         j = (i + 1) % n
         bm.faces.new((vb[i], vb[j], vt[j], vt[i]))
@@ -152,9 +163,10 @@ bevel(outer, EDGE, seg=6, angle=40)
 # gomos (bloco com borda chanfrada/arredondada)
 def gomos_builder(bm):
     for x, z in gomo_centers(range(ROWS)):
-        add_prism(bm, rrect(GW, GH, 2.5, x, z, seg=8), Y_BASE + 0.6, Y_FRONT)
+        add_loft(bm, rrect(GW, GH, 2.5, x, z, seg=8), Y_BASE + 1.0,
+                     rrect(GW - 2 * TAPER, GH - 2 * TAPER, 1.8, x, z, seg=8), Y_FRONT)
 gomos = mesh_obj("gomos", [gomos_builder])
-bevel(gomos, 0.5, seg=3, angle=40)
+bevel(gomos, 0.9, seg=5, angle=40)
 boolean(outer, gomos, "UNION")
 
 # monograma LG em cada gomo (rebaixo) + pecas de inlay p/ multicor
@@ -219,7 +231,7 @@ def mat(name, rgb, rough=0.45):
     bsdf = m.node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = (*rgb, 1); bsdf.inputs["Roughness"].default_value = rough
     return m
-choc = mat("Chocolate", (0.20, 0.075, 0.03)); milk = mat("Ao leite (LG)", (0.55, 0.30, 0.15))
+choc = mat("Chocolate", (0.10, 0.035, 0.015), 0.35); milk = mat("Ao leite (LG)", (0.55, 0.30, 0.15))
 white = mat("Carregador", (0.85, 0.85, 0.85), 0.3); metal = mat("Pinos", (0.8, 0.8, 0.8), 0.15)
 for o in (body, cap): o.data.materials.append(choc)
 for o in (lg_body, lg_cap): o.data.materials.append(milk)
@@ -277,3 +289,10 @@ if RENDER:
         cam.rotation_euler = (Vector((0, 0, tgt)) - cam.location).to_track_quat("-Z", "Y").to_euler()
         sc.render.filepath = os.path.join(OUT, view + ".png")
         bpy.ops.render.render(write_still=True)
+    # versao 1 cor, fechada, vista de perfil
+    for o in (lg_body, lg_cap, chg): o.hide_render = True
+    for o in (cap, lg_cap): o.location.z = 0
+    cam.location = (-215, -190, 80)
+    cam.rotation_euler = (Vector((0, -4, 46)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    sc.render.filepath = os.path.join(OUT, "preview_1cor.png")
+    bpy.ops.render.render(write_still=True)

@@ -1,15 +1,32 @@
 # Chocolate Bar Charger Case (LIGA LAB) — Xiaomi 67W
 
-Peças (imprimir separadas):
-| Arquivo | Uso |
+Modelado no **Blender 4.0** (`chocolate_charger_case.blend`). Gerado pelo script `blender/build_case.py`:
+`blender -b -P blender/build_case.py -- --render`. Altere as medidas no topo do script e rode de novo.
+
+## Peças
+| Arquivo | O que é |
 |---|---|
-| `body.stl` / `cap.stl` | Corpo (9 gomos) e tampa (3 gomos) com "LG" em relevo — 1 cor |
-| `body_sem_LG.stl` + `body_LG.stl` | Corpo + letras separadas — multicor (AMS) |
-| `cap_sem_LG.stl` + `cap_LG.stl` | Tampa + letras separadas — multicor |
+| `corpo.stl` | Corpo: 9 gomos, monograma LG rebaixado em cada um, encaixe do carregador, traseira lisa com LG + LIGA LAB. |
+| `tampa.stl` | Tampa inferior: 3 gomos e lingueta com travas laterais por pressão. |
+| `corpo_LG_inlay.stl` | Preenchimento dos LG (e da traseira) do corpo. Só para impressão multicor. |
+| `tampa_LG_inlay.stl` | Preenchimento dos LG da tampa. Só para impressão multicor. |
 
-Multicor no Bambu Studio: importe `*_sem_LG.stl`, clique direito › *Adicionar peça* › `*_LG.stl` (fica na posição certa), e atribua outro filamento às letras.
+**1 cor:** imprima só `corpo.stl` e `tampa.stl`. O LG fica gravado com 0,6 mm de profundidade.
+**Multicor (AMS, Bambu Studio):** selecione `corpo.stl` + `corpo_LG_inlay.stl` e arraste juntos. Quando perguntar, responda **Sim** para carregar como um único objeto com várias peças. Depois atribua outra cor ao inlay. Faça o mesmo com a tampa.
 
-Medidas: externo 55,5 × 34,4 (com gomos) × 92 mm; cavidade 49,9 × 28,6 mm; altura útil carregador 55,2 mm; espaço do cabo ≈ 32 mm.
-Montagem: carregador entra por baixo até os pinos saírem pela fenda superior; passa pelo batente lateral (clique). Enrola o cabo, encaixa a tampa (abas com trava por pressão).
-Impressão: PETG, 0,20 mm, 3–4 perímetros, 15–20 %, sem suportes. Corpo com o topo na mesa; tampa com o fundo na mesa.
-Ajustes: edite `case.scad` (OpenSCAD) — folgas em `CW`, `CD`, `CHG_H`.
+## Medidas (mm)
+- Externo: 55,5 × 32,0 × 92,0. Cantos frontais R6 e arestas R2.
+- Cavidade: 49,8 × 28,4, para o carregador de 49,3 × 28,0 × 54,7. Altura útil de 55,0.
+- 4 nervuras de pressão seguram o carregador, com interferência de 0,1.
+- Fenda dos pinos: 30 × 11. Parede superior: 2,0.
+- Espaço do cabo, sob o carregador até o fundo da tampa: ≈ 32 (cabo de 1,0 a 1,2 m).
+- Emenda tampa/corpo: z = 24,1, escondida no sulco entre as fileiras.
+- Lingueta da tampa: 7 de altura, folga de 0,2 por lado, 2 abas flexíveis com ressalto de 0,45 que travam em canais no corpo.
+- Gomos: 15,0 × 19,9, relevo de 0,6, chanfro arredondado de 0,5. Monograma com 11 mm de largura.
+
+## Impressão (Bambu Lab P2S)
+PETG (recomendado) ou PLA. Camada de 0,20 mm, 3–4 paredes, preenchimento de 15–20 %, sem suportes.
+- Corpo: de cabeça para baixo (topo na mesa).
+- Tampa: fundo na mesa.
+
+Fonte da traseira: Montserrat SemiBold (licença OFL, `blender/OFL.txt`).

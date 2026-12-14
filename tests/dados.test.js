@@ -3,8 +3,14 @@ import assert from "node:assert/strict";
 import { calcular } from "../calc.js";
 import {
   PECA_KEYS, precoKg, novoRolo, baixarEstoque, faltaEstoque, estoqueBaixo,
-  entradaHistorico, textoOrcamento, montarBackup, lerBackup,
+  novoItem, montarPedido, textoOrcamento, montarBackup, lerBackup,
 } from "../dados.js";
+
+/** Pedido de 1 item, visto com os campos do item e do pedido juntos (como era o registro antigo). */
+function entradaHistorico(st, r, o) {
+  const p = montarPedido({ ...o, itens: [novoItem({ ...st, nomePeca: o.nome ?? st.nomePeca }, r, { ...o, id: "i1" })] });
+  return { ...p.itens[0], ...p };
+}
 
 const perto = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `esperado ${b}, veio ${a}`);
 
@@ -568,8 +574,8 @@ test("reimprimir: desconta o filamento das peças refeitas e registra no pedido"
   const p = pedC({ status: "pronto", consumido: true });
   const r = reimprimir(rolosC, p, "2", false);
   assert.equal(r.rolos[0].resto, 340); // 500 − 2 × 80
-  assert.equal(r.pedido.refeitas, 2);
-  assert.equal(r.pedido.custoExtra, 0);
+  assert.equal(r.pedido.itens[0].refeitas, 2);
+  assert.equal(r.pedido.itens[0].custoExtra, 0);
   assert.equal(rolosC[0].resto, 500);
   assert.equal(p.refeitas, undefined); // não altera o original
 });
@@ -578,13 +584,13 @@ test("reimprimir: só reduz o lucro quando pedido, e soma a cada vez", () => {
   const p = pedC({ status: "entregue", consumido: true, preco: 30, vendidas: 1, peso: 100, taxa: 0 });
   perto(valoresPedido(p).lucro, 18);
   const r1 = reimprimir(rolosC, p, 1, true);
-  assert.equal(r1.pedido.custoExtra, 12);
+  assert.equal(r1.pedido.itens[0].custoExtra, 12);
   perto(valoresPedido(r1.pedido).lucro, 6);
   perto(valoresPedido(r1.pedido).receita, 30); // a receita não muda
   const r2 = reimprimir(r1.rolos, r1.pedido, 1, false);
-  assert.deepEqual([r2.pedido.refeitas, r2.pedido.custoExtra], [2, 12]);
+  assert.deepEqual([r2.pedido.itens[0].refeitas, r2.pedido.itens[0].custoExtra], [2, 12]);
   const r3 = reimprimir(r2.rolos, r2.pedido, 2, true);
-  assert.deepEqual([r3.pedido.refeitas, r3.pedido.custoExtra], [4, 36]);
+  assert.deepEqual([r3.pedido.itens[0].refeitas, r3.pedido.itens[0].custoExtra], [4, 36]);
   assert.equal(r3.rolos[0].resto, 180);
 });
 
@@ -607,4 +613,131 @@ test("resumoVendas: o custo das peças refeitas reduz o lucro do mês", () => {
   const l = [ped({ id: "1", status: "entregue", pago: true, preco: 30, un: 20, custoExtra: 20 })];
   perto(resumoVendas(l).total.lucro, -10);
   perto(resumoVendas(l).total.receita, 30);
+});
+
+// ---------- Vários itens no mesmo pedido ----------
+import { itensDe, itensContados, chaveItens, totalManualDe, nomePedido } from "../dados.js";
+
+const it = (id, o) => ({ id, nome: "Item " + id, qtd: 1, vendidas: 1, peso: 100, horas: 1, un: 10, taxa: 0, preco: 20, aprovado: true, refeitas: 0, custoExtra: 0, snap: { fils: [{ rolo: "a", g: "50" }] }, ...o });
+const pedM = (o) => montarPedido({ id: "m", data: "2026-12-10T12:00:00.000Z", status: "orcado", itens: [it("a"), it("b", { vendidas: 2, preco: 30, un: 12, peso: 40, snap: { fils: [{ rolo: "b", g: "40" }] } }), it("c", { preco: 5, un: 2 })], ...o });
+
+test("montarPedido: guarda os itens, nome com os nomes dos itens e itens aprovados por padrão", () => {
+  const p = pedM({ itens: [it("a", { aprovado: undefined }), it("b", { nome: "  " })] });
+  assert.equal(p.nome, "Item a, Peça sem nome");
+  assert.deepEqual(p.itens.map((i) => i.aprovado), [true, true]);
+  assert.equal(p.totalManual, 0);
+  assert.equal(p.totalItens, "");
+  assert.equal(nomePedido([]), "Pedido sem itens");
+});
+
+test("novoItem: guarda a peça da tela, a quantidade e o preço por peça", () => {
+  const i = novoItem({ ...st, nomePeca: "Vaso" }, calcular(st), { id: "x", vendidas: "6", preco: 11, un: 7 });
+  assert.deepEqual([i.id, i.nome, i.vendidas, i.preco, i.un, i.aprovado], ["x", "Vaso", 6, 11, 7, true]);
+  assert.equal(i.snap.nomePeca, "Vaso");
+  assert.equal(novoItem(st, calcular(st), { id: "y", aprovado: false }).aprovado, false);
+});
+
+test("itensDe: pedido antigo de uma peça vira pedido de 1 item, com o que tinha", () => {
+  const l = itensDe({ id: "p", nome: "Vaso", qtd: 2, vendidas: 4, peso: 80, un: 5, preco: 9, refeitas: 1, custoExtra: 3, snap: { fils: [] } });
+  assert.equal(l.length, 1);
+  assert.deepEqual([l[0].id, l[0].nome, l[0].vendidas, l[0].preco, l[0].aprovado, l[0].refeitas, l[0].custoExtra], ["p-1", "Vaso", 4, 9, true, 1, 3]);
+  assert.deepEqual(itensDe(undefined), []);
+});
+
+test("atualizarPedido: migra pedido antigo para lista de itens, sem campos soltos", () => {
+  const p = atualizarPedido({ id: "p", nome: "Vaso", status: "entregue", pago: true, qtd: 1, vendidas: 2, peso: 80, un: 5, preco: 9, snap: { fils: [] } });
+  assert.equal(p.itens.length, 1);
+  for (const k of ["qtd", "vendidas", "peso", "un", "preco", "snap"]) assert.equal(k in p, false, k);
+  perto(valoresPedido(p).receita, 18);
+});
+
+test("itensContados: em Orçado contam todos; depois, só os aprovados", () => {
+  const l = [it("a"), it("b", { aprovado: false })];
+  assert.equal(chaveItens(itensContados({ status: "orcado", itens: l })), "a,b");
+  assert.equal(chaveItens(itensContados({ status: "aprovado", itens: l })), "a");
+  assert.equal(chaveItens(itensContados({ status: "pronto", itens: l })), "a");
+});
+
+test("valoresPedido: soma os itens que contam (quantidade × preço de cada um)", () => {
+  const v = valoresPedido(pedM());
+  assert.equal(v.pecas, 4);
+  perto(v.receita, 20 + 60 + 5);
+  perto(v.lucro, 10 + 36 + 3);
+  perto(v.filamento, 100 + 80 + 100);
+  assert.equal(v.manual, false);
+});
+
+test("valoresPedido: item não aprovado fica fora do total, do lucro e do filamento", () => {
+  const p = pedM({ status: "aprovado" });
+  p.itens[1].aprovado = false;
+  const v = valoresPedido(p);
+  perto(v.receita, 25);
+  perto(v.lucro, 13);
+  assert.equal(v.pecas, 2);
+});
+
+test("total à mão: vale para o conjunto de itens em que foi definido, e a diferença vai para o lucro", () => {
+  const p = pedM({ totalManual: 80, totalItens: "a,b,c" });
+  const v = valoresPedido(p);
+  assert.equal(v.manual, true);
+  perto(v.receita, 80);
+  perto(v.soma, 85);
+  perto(v.lucro, 49 - 5);
+  assert.deepEqual(totalManualDe(p), { valor: 80, invalido: false });
+});
+
+test("total à mão: se a aprovação muda os itens que contam, avisa e volta à soma", () => {
+  const p = pedM({ status: "aprovado", totalManual: 80, totalItens: "a,b,c" });
+  p.itens[2].aprovado = false;
+  assert.deepEqual(totalManualDe(p), { valor: 0, invalido: true });
+  const v = valoresPedido(p);
+  assert.equal(v.totalInvalido, true);
+  perto(v.receita, 80); // 20 + 60: a soma dos aprovados
+  assert.equal(pedM({ totalManual: 0, totalItens: "a" }).totalItens, ""); // sem total, sem chave
+});
+
+test("consumirEstoque: desconta só os itens aprovados, todos de uma vez", () => {
+  const rolos = [{ id: "a", resto: 500 }, { id: "b", resto: 500 }];
+  const p = pedM({ status: "pronto" });
+  const r = consumirEstoque(rolos, p);
+  assert.equal(r.consumiu, true);
+  assert.deepEqual(r.rolos.map((x) => x.resto), [400, 420]); // a: 50 + 50 g · b: 40 g × 2
+  p.itens[1].aprovado = false;
+  assert.deepEqual(consumirEstoque(rolos, p).rolos.map((x) => x.resto), [400, 500]);
+});
+
+test("reimprimir: escolhe o item e só mexe nele", () => {
+  const rolos = [{ id: "a", resto: 500 }, { id: "b", resto: 500 }];
+  const r = reimprimir(rolos, pedM({ status: "pronto", consumido: true }), 2, true, "b");
+  assert.deepEqual(r.rolos.map((x) => x.resto), [500, 420]);
+  assert.deepEqual(r.pedido.itens.map((i) => [i.refeitas, i.custoExtra]), [[0, 0], [2, 24], [0, 0]]);
+  assert.equal(reimprimir(rolos, pedM(), 1, false, "nao-existe").pedido.itens[0].refeitas, 1); // id desconhecido: primeiro item
+});
+
+test("filtrarHistorico: a busca encontra o pedido pelo nome de qualquer item", () => {
+  const p = pedM({ itens: [it("a", { nome: "Vaso" }), it("b", { nome: "Suporte de fone" })] });
+  assert.equal(filtrarHistorico([p], { texto: "suporte" }).length, 1);
+  assert.equal(filtrarHistorico([p], { texto: "chaveiro" }).length, 0);
+});
+
+test("textoOrcamento: vários itens listados com quantidade, valor e total", () => {
+  const t = textoOrcamento({ cliente: "Ana", itens: [{ peca: "Vaso", dims: "90 × 90 × 140 mm", cores: "Azul", qtd: 2, unit: 30 }, { peca: "Chaveiro", qtd: 10, unit: 5 }], prazo: "5" });
+  assert.match(t, /1\. Vaso\n   Dimensões: 90 × 90 × 140 mm\n   Cor: Azul\n   2 un × R\$ 30,00 = R\$ 60,00\n\n2\. Chaveiro\n   10 un × R\$ 5,00 = R\$ 50,00\n\nTotal: R\$ 110,00/);
+  assert.doesNotMatch(t, /custo|lucro|margem/i);
+});
+
+test("textoOrcamento: com total definido à mão, mostra só o total, sem valor por item", () => {
+  const t = textoOrcamento({ itens: [{ peca: "Vaso", qtd: 2, unit: 30 }, { peca: "Chaveiro", qtd: 10, unit: 5 }], total: 100 });
+  assert.match(t, /1\. Vaso\n   Quantidade: 2\n\n2\. Chaveiro\n   Quantidade: 10\n\nTotal: R\$ 100,00/);
+  assert.doesNotMatch(t, /R\$ 30,00|R\$ 5,00|R\$ 110/);
+  const um = textoOrcamento({ itens: [{ peca: "Vaso", qtd: 2, unit: 30 }], total: 55 });
+  assert.match(um, /Quantidade: 2\nTotal: R\$ 55,00/);
+  assert.doesNotMatch(um, /Valor unitário/);
+});
+
+test("textoOrcamento: um item só continua no formato de antes", () => {
+  assert.equal(
+    textoOrcamento({ cliente: "Ana", itens: [{ peca: "Vaso", dims: "1 mm", cores: "Preto", qtd: 3, unit: 10 }] }),
+    textoOrcamento({ cliente: "Ana", peca: "Vaso", dims: "1 mm", cores: "Preto", qtd: 3, unit: 10 }),
+  );
 });

@@ -109,6 +109,13 @@ tr.tot td{font-weight:700;border-bottom:0;padding-top:11px}
 .rrow{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:10px;align-items:end}
 .msg{font-size:.84rem;margin:12px 0 0;font-weight:500}
 .novo{margin:0 0 14px}.novo button{width:100%}
+.painel{border:1px solid var(--tan);border-radius:12px;padding:12px;margin-top:12px}
+.galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:6px}
+.galeria figure{margin:0}.galeria img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:#f8f3ef}
+.galeria figcaption{font-size:.7rem;color:var(--mut);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.itl{border-bottom:1px solid var(--line);padding:10px 0}.itl:last-child{border-bottom:0}
+.itl .ihead b{font-weight:600;overflow:hidden;text-overflow:ellipsis}.itl.off{opacity:.55}.itl.on{background:var(--field);border-radius:10px;padding:10px}
+.itl .acts{margin-top:6px}.itl .acts button{min-height:40px;font-size:.88rem}
 #orcImg{display:block;width:100%;max-width:340px;margin:6px auto 0;border-radius:12px;border:1px solid var(--line);background:#f8f3ef}
 label.btn:not(.add){font-size:1rem;color:var(--ink);margin:0}
 .nvbar{width:100%;margin:-6px 0 16px;border-color:var(--tan);color:var(--tan-ink);font-size:.82rem;font-weight:600;min-height:42px}
@@ -255,6 +262,7 @@ footer{text-align:center;color:var(--mut);font-size:.8rem;font-style:italic;marg
 
   <section class="card"><details open>
     <summary>Pedido e orçamento</summary>
+    <p class="h" style="margin:0 0 8px" id="itemTit">Peça da tela</p>
     <label for="nomePeca">Nome da peça</label>
     <input id="nomePeca" placeholder="Ex.: Vaso geométrico" autocomplete="off">
     <div class="row one" style="margin-top:10px">
@@ -262,18 +270,43 @@ footer{text-align:center;color:var(--mut);font-size:.8rem;font-style:italic;marg
       <div><label for="cores">Cores</label><input id="cores" placeholder="Ex.: Preto, Branco" autocomplete="off"></div>
     </div>
     <div class="row">
+      <div><label for="orcQtd">Quantidade desta peça</label><div class="fld"><input id="orcQtd" inputmode="numeric"><span class="u">un</span></div></div>
+      <div></div>
+    </div>
+    <div class="acts" style="margin-top:0">
+      <button id="addItem" type="button">+ Adicionar ao pedido</button>
+      <button id="itemCancel" type="button" hidden>Cancelar edição do item</button>
+    </div>
+    <p class="msg" id="itemMsg" hidden></p>
+
+    <p class="h" style="margin:20px 0 8px" id="itensTit">Itens do pedido</p>
+    <div id="itensList"></div>
+    <div class="row one" style="margin-top:10px">
+      <div><label for="totalPed">Total do pedido (opcional, à mão)</label><div class="fld"><input id="totalPed" inputmode="decimal"><span class="u">R$</span></div></div>
+    </div>
+    <p class="warn" id="totalAviso" hidden></p>
+    <div class="row">
       <div><label for="cliSel">Cliente</label><select id="cliSel"></select></div>
-      <div><label for="orcQtd">Quantidade do pedido</label><div class="fld"><input id="orcQtd" inputmode="numeric"><span class="u">un</span></div></div>
+      <div></div>
     </div>
     <div id="cliNovoBox" style="margin-bottom:10px" hidden><label for="cliNovo">Nome do novo cliente</label><input id="cliNovo" autocomplete="off"></div>
     <label for="pedStatus">Situação</label>
     <select id="pedStatus"></select>
     <label class="chk"><input type="checkbox" id="pedPago"> Pago</label>
-    <p class="hint">Fora de “Orçado”, cada filamento precisa ser um rolo cadastrado. O pagamento é marcado à parte, a partir de “Aprovado”, e pode vir antes da produção. O filamento é descontado dos rolos uma única vez, quando o pedido passa a “Pronto” ou “Entregue”; para uma peça com defeito, use “Refazer peça” na lista de pedidos.</p>
+    <p class="hint">Fora de “Orçado”, cada filamento dos itens aprovados precisa ser um rolo cadastrado. Ao sair de “Orçado”, o app pergunta quais itens foram aprovados. O pagamento é marcado à parte, a partir de “Aprovado”, e pode vir antes da produção. O filamento é descontado dos rolos uma única vez, quando o pedido passa a “Pronto” ou “Entregue”; para uma peça com defeito, use “Refazer peça” na lista de pedidos.</p>
     <p class="hint" id="editBox" hidden></p>
     <div class="acts">
       <button class="pri" id="salvar" type="button">Salvar pedido</button>
       <button id="abrirOrc" type="button">Orçamento para cliente</button>
+    </div>
+    <div class="painel" id="pendBox" hidden>
+      <p class="warn" style="margin:0">A peça da tela ainda não foi adicionada ao pedido. O que fazer com ela?</p>
+      <div class="acts"><button class="pri" id="pendAdd" type="button">Adicionar e salvar</button><button id="pendSem" type="button">Salvar sem ela</button><button id="pendCancel" type="button">Cancelar</button></div>
+    </div>
+    <div class="painel" id="aprovBox" hidden>
+      <p class="warn" style="margin:0">Quais itens foram aprovados pelo cliente? Os não aprovados ficam no pedido, mas fora do total, do lucro e do estoque.</p>
+      <div id="aprovList"></div>
+      <div class="acts"><button class="pri" id="aprovOk" type="button">Confirmar e salvar</button><button id="aprovCancel" type="button">Cancelar</button></div>
     </div>
     <p class="msg" id="salvarMsg" hidden></p>
     <div id="orcBox" hidden>
@@ -285,24 +318,25 @@ footer{text-align:center;color:var(--mut);font-size:.8rem;font-style:italic;marg
       <input id="orcObs" autocomplete="off">
       <label for="orcTxt" style="margin-top:10px">Texto do orçamento</label>
       <textarea id="orcTxt" readonly></textarea>
-      <label style="margin-top:12px">Imagem da peça</label>
-      <img id="orcImg" alt="Imagem da peça para enviar ao cliente" hidden>
+      <p class="hint" id="orcAviso" hidden></p>
+      <label style="margin-top:12px">Imagens das peças</label>
+      <div class="galeria" id="orcImgs"></div>
       <div class="acts" style="margin-top:8px">
-        <label class="btn" for="imgFile" id="imgPick">Escolher imagem</label>
+        <label class="btn" for="imgFile" id="imgPick">Escolher imagem da peça da tela</label>
         <input type="file" id="imgFile" accept="image/*" hidden>
-        <button id="imgDel" type="button" hidden>Remover imagem</button>
+        <button id="imgDel" type="button" hidden>Remover imagem da peça da tela</button>
       </div>
       <div class="acts" id="imgActs" hidden>
-        <button class="pri" id="imgShare" type="button" hidden>Compartilhar imagem e texto</button>
-        <button id="imgSave" type="button">Baixar imagem</button>
+        <button class="pri" id="imgShare" type="button" hidden>Compartilhar imagens e texto</button>
+        <button id="imgSave" type="button">Baixar imagens</button>
         <button id="imgCopy" type="button" hidden>Copiar imagem</button>
       </div>
-      <p class="hint" id="imgHint">Ao importar um .gcode.3mf do Bambu Studio, a imagem da peça vem do próprio arquivo. A imagem vale só enquanto o app está aberto: não é salva no pedido nem sincronizada.</p>
+      <p class="hint" id="imgHint">Cada peça tem a sua imagem. Ao importar um .gcode.3mf do Bambu Studio, a imagem vem do próprio arquivo. As imagens valem só enquanto o app está aberto: não são salvas no pedido nem sincronizadas.</p>
       <div class="acts">
         <button class="pri" id="orcCopy" type="button">Copiar orçamento</button>
         <a class="btn" id="orcWa" target="_blank" rel="noopener">Abrir no WhatsApp</a>
       </div>
-      <p class="hint">O orçamento mostra só o preço, nunca seus custos. O valor por peça segue a tabela por quantidade, ou o preço final que você definiu.</p>
+      <p class="hint">O orçamento mostra só o preço, nunca seus custos. O valor de cada peça segue a tabela por quantidade, ou o preço final que você definiu. Com o total do pedido definido à mão, o orçamento mostra só o total.</p>
     </div>
   </details></section>
 

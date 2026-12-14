@@ -112,65 +112,160 @@ export function verificarSituacao({ para, fils, rolos, pago }) {
   return filamentosDefinidos(fils, rolos) ? "" : "rolo";
 }
 
-/**
- * Traz um pedido antigo para o formato atual: situação válida, marca de pago e marca de estoque descontado.
- * Pedidos de antes da marca de estoque contam como ainda não descontados: descontam ao virar Pronto.
- */
-export function atualizarPedido(e) {
-  return { ...e, status: statusDe(e), pago: pagoDe(e), consumido: e.consumido === true };
+// ---------- Itens do pedido ----------
+
+/** Monta um item de pedido a partir da peça calculada na tela. `r` é o resultado de calcular(st). */
+export function novoItem(st, r, { id, vendidas, preco, un, aprovado, refeitas, custoExtra }) {
+  const snap = {};
+  for (const k of PECA_KEYS) if (st[k] !== undefined) snap[k] = copia(st[k]);
+  return {
+    id,
+    nome: String(st.nomePeca || "").trim() || "Peça sem nome",
+    qtd: r.qtd,
+    vendidas: Math.max(1, Math.round(num(vendidas)) || r.qtd),
+    peso: r.peso,
+    horas: r.horas,
+    un: un ?? r.un,
+    total: r.total,
+    taxa: r.taxa,
+    preco: preco ?? r.precoFinal,
+    aprovado: aprovado !== false,
+    refeitas: Math.round(num(refeitas)) || 0,
+    custoExtra: num(custoExtra),
+    snap,
+  };
 }
 
+/** Itens de um pedido. Um pedido antigo, de uma peça só, vira um pedido de 1 item. */
+export function itensDe(e) {
+  if (!e) return [];
+  if (Array.isArray(e.itens)) return e.itens;
+  return [{
+    id: `${e.id || "p"}-1`, nome: String(e.nome || "").trim() || "Peça sem nome",
+    qtd: e.qtd, vendidas: e.vendidas, peso: e.peso, horas: e.horas, un: e.un, total: e.total, taxa: e.taxa, preco: e.preco,
+    aprovado: true, refeitas: Math.round(num(e.refeitas)) || 0, custoExtra: num(e.custoExtra), snap: e.snap || {},
+  }];
+}
+
+/** Itens que contam no pedido: em "Orçado", todos; de Aprovado em diante, só os aprovados. */
+export function itensContados(e) {
+  const l = itensDe(e);
+  return statusDe(e) === "orcado" ? l : l.filter((i) => i.aprovado !== false);
+}
+
+/** Identifica um conjunto de itens (para saber se o total definido à mão ainda vale). */
+export const chaveItens = (itens) => (itens || []).map((i) => i.id).sort().join(",");
+
 /**
- * Contabiliza de novo o filamento de peças refeitas (defeito, reimpressão): desconta dos rolos o
- * filamento de `pecas` peças e registra no pedido. Com `reduzirLucro`, soma o custo dessas peças
- * ao pedido, o que diminui o lucro dele. Devolve { rolos, pedido } novos, ou null se não há o que fazer.
+ * Total do pedido definido à mão. Vale só para o conjunto de itens para o qual foi definido;
+ * se os itens que contam mudaram (aprovação, item novo ou removido), `invalido` é true e vale a soma.
  */
-export function reimprimir(rolos, pedido, pecas, reduzirLucro) {
-  const n = Math.round(num(pecas));
-  if (!pedido || !(n > 0)) return null;
-  const qtdMesa = Math.max(1, Math.round(num(pedido.qtd)) || 1);
+export function totalManualDe(e) {
+  const t = num(e && e.totalManual);
+  if (!(t > 0)) return { valor: 0, invalido: false };
+  const ok = String(e.totalItens || "") === chaveItens(itensContados(e));
+  return { valor: ok ? t : 0, invalido: !ok };
+}
+
+/** Nome do pedido: os nomes dos itens. */
+export const nomePedido = (itens) => (itens || []).map((i) => String(i.nome || "").trim() || "Peça sem nome").join(", ") || "Pedido sem itens";
+
+/** Monta o registro de um pedido com seus itens. */
+export function montarPedido({ id, data, dia, cliente, clienteNome, status, pago, consumido, itens, totalManual, totalItens }) {
+  const lista = (itens || []).map((i) => ({ ...i, aprovado: i.aprovado !== false }));
+  const t = num(totalManual);
   return {
-    rolos: baixarEstoque(rolos, (pedido.snap && pedido.snap.fils) || [], n / qtdMesa),
-    pedido: { ...pedido, refeitas: (Math.round(num(pedido.refeitas)) || 0) + n, custoExtra: num(pedido.custoExtra) + (reduzirLucro ? num(pedido.un) * n : 0) },
+    id, data,
+    dia: dia || String(data || "").slice(0, 10),
+    nome: nomePedido(lista),
+    cliente: cliente || "",
+    clienteNome: String(clienteNome || "").trim(),
+    status: statusDe({ status }),
+    pago: pagoDe({ status, pago }),
+    consumido: consumido === true,
+    itens: lista,
+    totalManual: t > 0 ? t : 0,
+    totalItens: t > 0 ? String(totalItens || "") : "",
   };
 }
 
 /**
- * Desconta dos rolos o filamento de um pedido Pronto ou Entregue — uma única vez.
+ * Traz um pedido antigo para o formato atual: lista de itens, situação válida, marca de pago e de estoque descontado.
+ * Pedidos de antes da marca de estoque contam como ainda não descontados: descontam ao virar Pronto.
+ */
+export function atualizarPedido(e) {
+  const { qtd, vendidas, peso, horas, un, total, taxa, preco, snap, refeitas, custoExtra, ...resto } = e;
+  const itens = itensDe(e).map((i) => ({ ...i, aprovado: i.aprovado !== false, refeitas: Math.round(num(i.refeitas)) || 0, custoExtra: num(i.custoExtra) }));
+  const t = num(e.totalManual);
+  return {
+    ...resto,
+    nome: String(e.nome || "").trim() || nomePedido(itens),
+    status: statusDe(e), pago: pagoDe(e), consumido: e.consumido === true,
+    itens, totalManual: t > 0 ? t : 0, totalItens: t > 0 ? String(e.totalItens || "") : "",
+  };
+}
+
+const pecasDe = (i) => { const qm = Math.max(1, Math.round(num(i.qtd)) || 1); return { qm, pecas: Math.max(1, Math.round(num(i.vendidas)) || qm) }; };
+
+/**
+ * Contabiliza de novo o filamento de peças refeitas (defeito, reimpressão) de um item: desconta dos rolos o
+ * filamento de `pecas` peças e registra no item. Com `reduzirLucro`, soma o custo dessas peças ao item, o que
+ * diminui o lucro do pedido. Sem `itemId`, usa o primeiro item. Devolve { rolos, pedido } novos, ou null.
+ */
+export function reimprimir(rolos, pedido, pecas, reduzirLucro, itemId) {
+  const n = Math.round(num(pecas));
+  if (!pedido || !(n > 0)) return null;
+  const itens = itensDe(pedido), item = itens.find((i) => i.id === itemId) || itens[0];
+  if (!item) return null;
+  const { qm } = pecasDe(item);
+  const novo = { ...item, refeitas: (Math.round(num(item.refeitas)) || 0) + n, custoExtra: num(item.custoExtra) + (reduzirLucro ? num(item.un) * n : 0) };
+  return {
+    rolos: baixarEstoque(rolos, (item.snap && item.snap.fils) || [], n / qm),
+    pedido: { ...atualizarPedido(pedido), itens: itens.map((i) => (i === item ? novo : { ...i })) },
+  };
+}
+
+/**
+ * Desconta dos rolos o filamento dos itens que contam de um pedido Pronto ou Entregue — uma única vez.
  * Devolve { rolos, consumiu }; quem chama marca o pedido como consumido quando consumiu for true.
  */
 export function consumirEstoque(rolos, pedido) {
   if (!pedido || pedido.consumido || !CONSOME.includes(statusDe(pedido))) return { rolos, consumiu: false };
-  const qtdMesa = Math.max(1, Math.round(num(pedido.qtd)) || 1);
-  const pecas = Math.max(1, Math.round(num(pedido.vendidas)) || qtdMesa);
-  return { rolos: baixarEstoque(rolos, (pedido.snap && pedido.snap.fils) || [], pecas / qtdMesa), consumiu: true };
+  let r = rolos;
+  for (const i of itensContados(pedido)) { const { qm, pecas } = pecasDe(i); r = baixarEstoque(r, (i.snap && i.snap.fils) || [], pecas / qm); }
+  return { rolos: r, consumiu: true };
 }
 
 const diaDe = (e) => String(e.dia || e.data || "").slice(0, 10);
 const semAcento = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-/** Números de um pedido: peças, receita, lucro e filamento gasto (g). Aceita registros antigos. */
+/**
+ * Números de um pedido (só os itens que contam): peças, receita, lucro e filamento gasto (g).
+ * Com total definido à mão e válido, a receita é esse total e a diferença para a soma entra no lucro.
+ * Aceita registros antigos.
+ */
 export function valoresPedido(e) {
-  const qtdMesa = Math.max(1, Math.round(num(e.qtd)) || 1);
-  const pecas = Math.max(1, Math.round(num(e.vendidas)) || qtdMesa);
-  const preco = num(e.preco), taxa = Math.min(num(e.taxa), 0.95);
-  return {
-    pecas,
-    receita: preco * pecas,
-    lucro: (preco * (1 - taxa) - num(e.un)) * pecas - num(e.custoExtra), // custoExtra: peças refeitas que reduziram o lucro
-    filamento: (num(e.peso) / qtdMesa) * pecas,
-  };
+  let pecas = 0, soma = 0, lucro = 0, filamento = 0, taxaPond = 0;
+  for (const i of itensContados(e)) {
+    const { qm, pecas: p } = pecasDe(i), preco = num(i.preco), taxa = Math.min(num(i.taxa), 0.95);
+    pecas += p; soma += preco * p; taxaPond += taxa * preco * p;
+    lucro += (preco * (1 - taxa) - num(i.un)) * p - num(i.custoExtra); // custoExtra: peças refeitas que reduziram o lucro
+    filamento += (num(i.peso) / qm) * p;
+  }
+  const tm = totalManualDe(e), receita = tm.valor || soma, taxaMed = soma ? taxaPond / soma : 0;
+  lucro += (receita - soma) * (1 - taxaMed);
+  return { pecas, receita, lucro, filamento, soma, manual: tm.valor > 0, totalInvalido: tm.invalido };
 }
 
 /**
  * Filtra pedidos. Todos os filtros são opcionais:
- * texto (nome da peça ou do cliente, sem diferenciar acentos), status, cliente (id),
+ * texto (nome de um item ou do cliente, sem diferenciar acentos), status, cliente (id),
  * pago ("sim" ou "nao"), de / ate (datas "AAAA-MM-DD", inclusive).
  */
 export function filtrarHistorico(hist, { texto, status, cliente, pago, de, ate } = {}) {
   const t = semAcento(texto).trim();
   return (hist || []).filter((e) => {
-    if (t && !semAcento(e.nome).includes(t) && !semAcento(e.clienteNome).includes(t)) return false;
+    if (t && !semAcento(e.nome).includes(t) && !semAcento(e.clienteNome).includes(t) && !itensDe(e).some((i) => semAcento(i.nome).includes(t))) return false;
     if (status && statusDe(e) !== status) return false;
     if (pago === "sim" && !pagoDe(e)) return false;
     if (pago === "nao" && pagoDe(e)) return false;
@@ -182,7 +277,7 @@ export function filtrarHistorico(hist, { texto, status, cliente, pago, de, ate }
   });
 }
 
-/** Resumo de vendas por mês (mais recente primeiro) e no total. Conta pedidos aprovados em diante e os já pagos. */
+/** Resumo de vendas por mês (mais recente primeiro) e no total. Conta pedidos de Aprovado em diante. */
 export function resumoVendas(hist) {
   const zero = () => ({ pedidos: 0, pecas: 0, receita: 0, lucro: 0, filamento: 0, aReceber: 0 });
   const meses = {}, total = zero();
@@ -195,38 +290,6 @@ export function resumoVendas(hist) {
     }
   }
   return { meses: Object.values(meses).sort((a, b) => (a.mes < b.mes ? 1 : -1)), total };
-}
-
-
-/**
- * Monta o registro de um pedido. `r` é o resultado de calcular(st).
- * `vendidas` é a quantidade do pedido; `preco` e `un` são por peça e, se omitidos, vêm de `r`.
- */
-export function entradaHistorico(st, r, { id, data, dia, nome, cliente, clienteNome, status, pago, consumido, refeitas, custoExtra, vendidas, preco, un }) {
-  const snap = {};
-  for (const k of PECA_KEYS) if (st[k] !== undefined) snap[k] = copia(st[k]);
-  return {
-    id,
-    data,
-    dia: dia || String(data || "").slice(0, 10),
-    nome: String(nome || "").trim() || "Peça sem nome",
-    cliente: cliente || "",
-    clienteNome: String(clienteNome || "").trim(),
-    status: statusDe({ status }),
-    pago: pagoDe({ status, pago }),
-    consumido: consumido === true,
-    refeitas: Math.round(num(refeitas)) || 0,
-    custoExtra: num(custoExtra),
-    qtd: r.qtd,
-    vendidas: Math.max(1, Math.round(num(vendidas)) || r.qtd),
-    peso: r.peso,
-    horas: r.horas,
-    un: un ?? r.un,
-    total: r.total,
-    taxa: r.taxa,
-    preco: preco ?? r.precoFinal,
-    snap,
-  };
 }
 
 /**
@@ -249,17 +312,38 @@ export function atualizarPeca(snap, { lucro, precos, rolos }) {
 
 // ---------- Orçamento ----------
 
-/** Texto de orçamento para enviar ao cliente. Não expõe custos, só preço. */
-export function textoOrcamento({ cliente, peca, dims, cores, qtd, unit, prazo, validade, obs }) {
-  const n = Math.max(1, Math.round(num(qtd)) || 1);
+/**
+ * Texto de orçamento para enviar ao cliente. Não expõe custos, só preço.
+ * Aceita `itens` ([{ peca, dims, cores, qtd, unit }]) ou os campos de uma peça só (peca, dims, cores, qtd, unit).
+ * Com `total` (definido à mão), os itens aparecem sem valor e só o total é mostrado.
+ */
+export function textoOrcamento({ cliente, itens, total, peca, dims, cores, qtd, unit, prazo, validade, obs }) {
+  const lista = (Array.isArray(itens) && itens.length ? itens : [{ peca, dims, cores, qtd, unit }]).map((i) => ({
+    peca: String(i.peca || "").trim() || "Impressão 3D", dims: String(i.dims || "").trim(), cores: String(i.cores || "").trim(),
+    n: Math.max(1, Math.round(num(i.qtd)) || 1), unit: num(i.unit),
+  }));
+  const soTotal = num(total) > 0;
+  const soma = lista.reduce((t, i) => t + i.unit * i.n, 0);
+  const rotCor = (c) => `${/,| e /.test(c) ? "Cores" : "Cor"}: ${c}`;
   const linhas = ["*LIGA LAB. — Design & Objetos*", cliente && String(cliente).trim() ? `Orçamento para ${String(cliente).trim()}` : "Orçamento", ""];
-  linhas.push(`Peça: ${String(peca || "").trim() || "Impressão 3D"}`);
-  const d = String(dims || "").trim(), c = String(cores || "").trim();
-  if (d) linhas.push(`Dimensões: ${d}`);
-  if (c) linhas.push(`${/,| e /.test(c) ? "Cores" : "Cor"}: ${c}`);
-  linhas.push(`Quantidade: ${n}`);
-  if (n > 1) linhas.push(`Valor unitário: ${brl(unit)}`);
-  linhas.push(`Total: ${brl(unit * n)}`);
+  if (lista.length === 1) {
+    const i = lista[0];
+    linhas.push(`Peça: ${i.peca}`);
+    if (i.dims) linhas.push(`Dimensões: ${i.dims}`);
+    if (i.cores) linhas.push(rotCor(i.cores));
+    linhas.push(`Quantidade: ${i.n}`);
+    if (i.n > 1 && !soTotal) linhas.push(`Valor unitário: ${brl(i.unit)}`);
+  } else {
+    lista.forEach((i, k) => {
+      if (k) linhas.push("");
+      linhas.push(`${k + 1}. ${i.peca}`);
+      if (i.dims) linhas.push(`   Dimensões: ${i.dims}`);
+      if (i.cores) linhas.push(`   ${rotCor(i.cores)}`);
+      linhas.push(soTotal ? `   Quantidade: ${i.n}` : `   ${i.n} un × ${brl(i.unit)} = ${brl(i.unit * i.n)}`);
+    });
+    linhas.push("");
+  }
+  linhas.push(`Total: ${brl(soTotal ? num(total) : soma)}`);
   if (num(prazo)) linhas.push(`Prazo de produção: ${Math.round(num(prazo))} dia(s) útil(eis)`);
   if (num(validade)) linhas.push(`Validade do orçamento: ${Math.round(num(validade))} dia(s)`);
   if (obs && String(obs).trim()) linhas.push("", String(obs).trim());

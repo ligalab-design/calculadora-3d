@@ -1,8 +1,9 @@
 // Tela do app: liga os campos aos cálculos (calc.js), aos dados (dados.js) e à importação (importar.js).
 import { num, calcular, tabelaQuantidade, precoLote } from "./calc.js";
 import {
-  PECA_KEYS, STATUS, CONSOME, statusDe, pagoDe, atualizarPedido, consumirEstoque, verificarSituacao, reimprimir, precoKg, novoRolo, editarRolo, duplicarRolo, faltaEstoque, estoqueBaixo, novoCliente, atualizarPeca,
-  entradaHistorico, valoresPedido, filtrarHistorico, resumoVendas, textoOrcamento, montarBackup, lerBackup,
+  PECA_KEYS, STATUS, CONSOME, statusDe, pagoDe, atualizarPedido, consumirEstoque, verificarSituacao, reimprimir,
+  novoItem, montarPedido, itensDe, itensContados, chaveItens, totalManualDe, precoKg, novoRolo, editarRolo, duplicarRolo, faltaEstoque, estoqueBaixo, novoCliente, atualizarPeca,
+  valoresPedido, filtrarHistorico, resumoVendas, textoOrcamento, montarBackup, lerBackup,
 } from "./dados.js";
 import { lerGcode, ler3mf, coresUsadas, textoDimensoes } from "./importar.js";
 import { CFG_KEYS, documento, aplicar } from "./sync.js";
@@ -12,8 +13,10 @@ import { GOOGLE_CLIENT_ID, VERSAO } from "./config.js";
 const PRESETS = { PLA: 130, PETG: 200, ASA: 300, TPU: 250, Outro: 150 };
 const DEF = {
   h: "2", m: "30", qtd: "1", falha: "5", extra: "0", mo: "30", vh: "30", lucro: "100", taxa: "0", arred: "nenhum",
-  w: "150", kwh: "1,00", pimp: "10000", vida: "5000", manut: "0,50", precoFinal: "", nomePeca: "", dims: "", cores: "", v: 5,
+  w: "150", kwh: "1,00", pimp: "10000", vida: "5000", manut: "0,50", precoFinal: "", nomePeca: "", dims: "", cores: "", v: 6,
   cli: "", cliNovo: "", pedStatus: "orcado", pedPago: false, editando: "", cfgMod: 0, apagados: {},
+  // Pedido em montagem: itens já adicionados, item aberto na calculadora e total definido à mão.
+  pedItens: [], itemEdit: "", totalManual: "", totalItens: "",
   // Padrões aplicados a cada novo pedido (e ao duplicar). Editáveis na aba Calcular.
   padrao: { lucro: "100", mo: "30", precos: { PLA: "130", PETG: "200", ASA: "300", TPU: "250", Outro: "150" } },
   fils: [{ rolo: "", mat: "PLA", g: "80", kg: "130" }], rolos: [], hist: [], clientes: [],
@@ -57,7 +60,13 @@ if (!(saved.v >= 5)) {
   pd.precos = Object.assign({}, pd.precos && typeof pd.precos === "object" ? pd.precos : {}, { PETG: "200", ASA: "300", TPU: "250" });
   st.cfgMod = Date.now();
 }
-st.v = 5;
+// v6: pedidos com vários itens. Um pedido aberto para edição passa a ter seus itens no card do pedido.
+if (!(saved.v >= 6)) {
+  delete st.base; // o retrato de "alterações não salvas" mudou de formato
+  const aberto = Array.isArray(st.hist) && st.hist.find((h) => h && h.id === st.editando);
+  if (aberto) { const l = itensDe(atualizarPedido(aberto)); st.pedItens = clone(l); st.itemEdit = l[0] ? l[0].id : ""; }
+}
+st.v = 6;
 normalizar();
 
 function normalizar() {
@@ -69,12 +78,15 @@ function normalizar() {
   if (!STATUS.some(([s]) => s === st.pedStatus)) st.pedStatus = "orcado";
   st.pedPago = st.pedPago === true;
   // Pedidos antigos: situação "pago" vira Entregue + pago, e ganham a marca de estoque descontado.
-  st.hist = st.hist.map((h) => (h && typeof h === "object" && (h.status === "pago" || typeof h.pago !== "boolean" || typeof h.consumido !== "boolean" || (h.pago && statusDe(h) === "orcado")) ? atualizarPedido(h) : h));
+  st.hist = st.hist.map((h) => (h && typeof h === "object" && (h.status === "pago" || typeof h.pago !== "boolean" || typeof h.consumido !== "boolean" || !Array.isArray(h.itens) || (h.pago && statusDe(h) === "orcado")) ? atualizarPedido(h) : h));
   if (st.pedStatus === "orcado" && !st.hist.some((h) => h.id === st.editando)) st.pedPago = false;
   if (!st.apagados || typeof st.apagados !== "object" || Array.isArray(st.apagados)) st.apagados = {};
   const pd = st.padrao && typeof st.padrao === "object" ? st.padrao : {};
   st.padrao = { lucro: String(pd.lucro ?? DEF.padrao.lucro), mo: String(pd.mo ?? DEF.padrao.mo), precos: Object.assign(clone(DEF.padrao.precos), pd.precos && typeof pd.precos === "object" ? pd.precos : {}) };
   if (st.editando && !st.hist.some((h) => h.id === st.editando)) st.editando = "";
+  if (!Array.isArray(st.pedItens)) st.pedItens = [];
+  if (st.itemEdit && !st.pedItens.some((i) => i.id === st.itemEdit)) st.itemEdit = "";
+  st.totalManual = String(st.totalManual ?? ""); st.totalItens = String(st.totalItens ?? "");
 }
 /** Preço por kg padrão de um material, para filamento sem rolo cadastrado. */
 const precoPadrao = (mat) => { const v = st.padrao.precos[mat]; return String(v !== undefined && v !== "" ? v : PRESETS[mat] ?? PRESETS.Outro); };
@@ -161,7 +173,7 @@ $("pedStatus").innerHTML = opcoes(STATUS, st.pedStatus);
 $("pedPago").checked = st.pedPago === true;
 $("pedPago").addEventListener("change", () => { st.pedPago = $("pedPago").checked; render(); });
 IDS.forEach((id) => { $(id).value = st[id] ?? ""; $(id).addEventListener("input", () => { st[id] = $(id).value; if (CFG_KEYS.includes(id)) st.cfgMod = Date.now(); render(); }); });
-Object.entries(ORC).forEach(([id, k]) => { $(id).value = st.orc[k] ?? ""; $(id).addEventListener("input", () => { st.orc[k] = $(id).value; drawOrc(); save(); }); });
+Object.entries(ORC).forEach(([id, k]) => { $(id).value = st.orc[k] ?? ""; $(id).addEventListener("input", () => { st.orc[k] = $(id).value; if (k === "qtd") render(); else { drawOrc(); save(); } }); });
 
 // ---------- Calcular: importar do fatiador ----------
 $("impFile").addEventListener("change", async () => {
@@ -181,8 +193,8 @@ $("impFile").addEventListener("change", async () => {
   if (!r.ok) { msg($("impMsg"), r.erro, false); return; }
   if (r.segundos) { const min = Math.round(r.segundos / 60); st.h = String(Math.floor(min / 60)); st.m = String(min % 60); }
   if (r.fils.length) st.fils = r.fils.map((f) => ({ rolo: "", mat: f.mat, g: campo(f.g), kg: precoPadrao(f.mat) }));
-  // Fora da edição de um pedido salvo, a importação começa uma peça: nome, dimensões e cores vêm do arquivo.
-  if (!st.editando || !st.nomePeca) st.nomePeca = file.name.replace(/(\.gcode)?\.(3mf|gcode|bgcode)$/i, "");
+  // Fora da edição de um item, a importação começa uma peça: nome, dimensões e cores vêm do arquivo.
+  if (!st.itemEdit || !st.nomePeca) st.nomePeca = file.name.replace(/(\.gcode)?\.(3mf|gcode|bgcode)$/i, "");
   const dims = textoDimensoes(r.dims), cores = coresUsadas(r.fils).join(", ");
   st.dims = dims; st.cores = cores;
   carregarCampos();
@@ -232,6 +244,8 @@ async function prepararImagem(origem) {
   if (!blob) throw new Error("imagem inválida");
   return blob;
 }
+// Imagens: `imagem` é a da peça da tela; `imagens` guarda as dos itens já no pedido (por id do item).
+const imagens = {};
 async function definirImagem(origem) {
   if (imagem) URL.revokeObjectURL(imagem.url);
   imagem = null;
@@ -239,15 +253,28 @@ async function definirImagem(origem) {
   drawImagem();
   return !!imagem;
 }
-const arquivoImagem = () => new File([imagem.blob], `${(st.nomePeca || "peca").replace(/[\\/:*?"<>|]+/g, " ").trim() || "peca"}.jpg`, { type: "image/jpeg" });
+/** Tira a imagem de um item (sem revogar o endereço quando ela vai para outro lugar). */
+function soltarImagem(id, revogar = true) { const im = imagens[id]; delete imagens[id]; if (im && revogar) URL.revokeObjectURL(im.url); return im || null; }
+function limparImagens() { Object.keys(imagens).forEach((id) => soltarImagem(id)); }
+const nomeArquivo = (nome, k, n) => `${(String(nome || "peca").replace(/[\\/:*?"<>|]+/g, " ").trim() || "peca")}${n > 1 ? ` ${k + 1}` : ""}.jpg`;
+/** Imagens das peças que estão no orçamento, na ordem dos itens. */
+function imagensDoOrcamento() {
+  const l = [];
+  for (const p of pecasDoOrcamento()) { const im = p.tela ? imagem : imagens[p.id]; if (im) l.push({ ...im, nome: p.peca }); }
+  return l.map((im, k, todas) => ({ ...im, arquivo: new File([im.blob], nomeArquivo(im.nome, k, todas.length), { type: "image/jpeg" }) }));
+}
 function drawImagem() {
-  $("orcImg").hidden = !imagem; if (imagem) $("orcImg").src = imagem.url; else $("orcImg").removeAttribute("src");
-  $("imgPick").textContent = imagem ? "Trocar imagem" : "Escolher imagem";
-  $("imgDel").hidden = $("imgActs").hidden = !imagem;
+  const l = typeof pecasDoOrcamento === "function" && last.r ? imagensDoOrcamento() : [];
+  $("orcImgs").innerHTML = l.map((im) => `<figure><img src="${im.url}" alt="${esc(im.nome)}"><figcaption>${esc(im.nome)}</figcaption></figure>`).join("");
+  $("imgPick").textContent = imagem ? "Trocar imagem da peça da tela" : "Escolher imagem da peça da tela";
+  $("imgDel").hidden = !imagem;
+  $("imgActs").hidden = !l.length;
   let podeEnviar = false;
-  try { podeEnviar = !!imagem && !!navigator.canShare && navigator.canShare({ files: [arquivoImagem()] }); } catch (e) {}
+  try { podeEnviar = l.length > 0 && !!navigator.canShare && navigator.canShare({ files: l.map((im) => im.arquivo) }); } catch (e) {}
   $("imgShare").hidden = !podeEnviar;
-  $("imgCopy").hidden = !(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write);
+  $("imgShare").textContent = l.length > 1 ? "Compartilhar imagens e texto" : "Compartilhar imagem e texto";
+  $("imgSave").textContent = l.length > 1 ? "Baixar imagens" : "Baixar imagem";
+  $("imgCopy").hidden = !(l.length === 1 && window.ClipboardItem && navigator.clipboard && navigator.clipboard.write);
 }
 $("imgFile").addEventListener("change", async () => {
   const f = $("imgFile").files[0]; $("imgFile").value = ""; if (!f) return;
@@ -255,17 +282,19 @@ $("imgFile").addEventListener("change", async () => {
 });
 $("imgDel").onclick = () => definirImagem(null);
 $("imgShare").onclick = async () => {
-  try { await navigator.share({ files: [arquivoImagem()], text: $("orcTxt").value }); }
+  try { await navigator.share({ files: imagensDoOrcamento().map((im) => im.arquivo), text: $("orcTxt").value }); }
   catch (e) { if (!e || e.name !== "AbortError") aviso($("imgShare"), "Não foi possível compartilhar"); }
 };
 $("imgSave").onclick = () => {
-  const f = arquivoImagem(), a = document.createElement("a");
-  a.href = imagem.url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+  imagensDoOrcamento().forEach((im, k) => setTimeout(() => {
+    const a = document.createElement("a"); a.href = im.url; a.download = im.arquivo.name; document.body.appendChild(a); a.click(); a.remove();
+  }, k * 400));
 };
 $("imgCopy").onclick = async () => {
   try {
+    const [im] = imagensDoOrcamento();
     // A área de transferência só aceita PNG.
-    const png = (async () => { const b = await createImageBitmap(imagem.blob), c = document.createElement("canvas"); c.width = b.width; c.height = b.height; c.getContext("2d").drawImage(b, 0, 0); return new Promise((ok) => c.toBlob(ok, "image/png")); })();
+    const png = (async () => { const b = await createImageBitmap(im.blob), c = document.createElement("canvas"); c.width = b.width; c.height = b.height; c.getContext("2d").drawImage(b, 0, 0); return new Promise((ok) => c.toBlob(ok, "image/png")); })();
     await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
     aviso($("imgCopy"), "Copiada ✓");
   } catch (e) { aviso($("imgCopy"), "Não foi possível copiar"); }
@@ -312,11 +341,18 @@ function render() {
   $("salvar").textContent = emEdicao ? "Salvar alterações" : "Salvar pedido";
   $("editBox").hidden = !emEdicao;
   if (emEdicao) $("editBox").textContent = `Editando o pedido “${emEdicao.nome}”. Salvar atualiza esse pedido; para começar outro, toque em “Novo pedido”.${emEdicao.consumido ? " O filamento deste pedido já foi descontado dos rolos e não será descontado de novo." : ""}`;
+  // Peça da tela: nova (ainda fora do pedido) ou um item aberto para edição.
+  const itemAberto = st.pedItens.find((i) => i.id === st.itemEdit);
+  $("itemTit").textContent = itemAberto ? `Editando o item “${itemAberto.nome}”` : st.pedItens.length ? "Próxima peça" : "Peça da tela";
+  $("addItem").textContent = itemAberto ? "Atualizar item" : "+ Adicionar ao pedido";
+  $("addItem").disabled = !itemAberto && pecaVazia();
+  $("itemCancel").hidden = !itemAberto;
   $("cliNovoBox").hidden = st.cli !== "novo";
   // Pagamento só a partir de Aprovado: em Orçado a caixa fica travada (a menos que precise ser desmarcada).
   $("pedPago").disabled = st.pedStatus === "orcado" && st.pedPago !== true;
 
   last = { parts, r, manual, ped };
+  drawItens();
   drawOrc();
   save();
 }
@@ -328,15 +364,15 @@ $("copy").onclick = () => {
     ...parts.map((p) => `${p[0]}: ${brl(p[1])}`), `Custo total: ${brl(r.total)}`, `Custo por peça: ${brl(r.un)}`,
     `Preço de venda por peça: ${brl(r.precoFinal)}${manual ? ` (definido manualmente; sugerido ${brl(r.preco)})` : ""}`].join("\n"), $("copy"));
 };
-// ---------- Alterações não salvas na peça da tela ----------
+// ---------- Alterações não salvas no pedido da tela ----------
 // Retrato do que foi salvo (ou aberto, ou começado do zero) por último. Ajustes gerais
 // (impressora, energia, taxa…) ficam de fora: mudar um deles não é mexer no pedido.
 const CAMPOS_PECA = PECA_KEYS.filter((k) => !CFG_KEYS.includes(k));
-const fotoPeca = () => JSON.stringify([CAMPOS_PECA.map((k) => st[k] ?? ""), st.cli, st.cli === "novo" ? st.cliNovo : "", st.pedStatus, st.pedPago === true, st.orc.qtd || ""]);
+const fotoPeca = () => JSON.stringify([CAMPOS_PECA.map((k) => st[k] ?? ""), st.cli, st.cli === "novo" ? st.cliNovo : "", st.pedStatus, st.pedPago === true, st.orc.qtd || "", st.pedItens, st.itemEdit, st.totalManual]);
 const marcarSalvo = () => { st.base = fotoPeca(); save(); };
 const temAlteracao = () => st.base !== fotoPeca();
 
-/** Novo pedido a partir de qualquer botão: se a peça na tela tem alterações não salvas, pede confirmação. */
+/** Novo pedido a partir de qualquer botão: se há alterações não salvas, pede confirmação. */
 function pedirNovoPedido(btn, depois) {
   const fazer = () => { limparPeca(); if (depois) depois(); };
   if (!temAlteracao()) return fazer();
@@ -347,15 +383,23 @@ function pedirNovoPedido(btn, depois) {
   b.onclick = () => pedirNovoPedido(b, id === "novoPedidos" ? () => { mostrar("calcular"); location.hash = "calcular"; window.scrollTo(0, 0); } : () => window.scrollTo(0, 0));
 });
 
-// Novo pedido: limpa a peça e aplica os padrões (margem, tempo de trabalho e preço do PLA).
-function limparPeca() {
+/** Limpa só a peça da tela (para calcular a próxima), aplicando os padrões; o pedido continua. */
+function limparItem() {
   ["h", "m", "extra"].forEach((id) => { st[id] = "0"; });
   st.mo = st.padrao.mo; st.lucro = st.padrao.lucro;
-  st.qtd = "1"; st.precoFinal = ""; st.nomePeca = ""; st.dims = ""; st.cores = ""; st.orc.qtd = ""; st.pedStatus = "orcado"; st.pedPago = false; st.cli = ""; st.editando = "";
+  st.qtd = "1"; st.precoFinal = ""; st.nomePeca = ""; st.dims = ""; st.cores = ""; st.orc.qtd = ""; st.itemEdit = "";
   st.fils = [{ rolo: "", mat: "PLA", g: "", kg: precoPadrao("PLA") }];
-  $("impMsg").hidden = true; $("salvarMsg").hidden = true;
+  $("impMsg").hidden = true;
   definirImagem(null);
   carregarCampos();
+}
+// Novo pedido: limpa a peça e o pedido e aplica os padrões (margem, tempo de trabalho e preço do PLA).
+function limparPeca() {
+  st.pedStatus = "orcado"; st.pedPago = false; st.cli = ""; st.editando = "";
+  st.pedItens = []; st.totalManual = ""; st.totalItens = "";
+  limparImagens();
+  $("salvarMsg").hidden = $("itemMsg").hidden = true; fecharPaineis();
+  limparItem();
   marcarSalvo();
 }
 // Padrões para novos pedidos.
@@ -368,23 +412,140 @@ Object.entries(PD).forEach(([id, c]) => {
 function carregarCampos() {
   IDS.forEach((id) => { $(id).value = st[id] ?? ""; });
   $("pedPago").checked = st.pedPago === true;
+  $("totalPed").value = st.totalManual || "";
   Object.entries(PD).forEach(([id, c]) => { $(id).value = pdValor(c) ?? ""; });
   Object.entries(ORC).forEach(([id, k]) => { $(id).value = st.orc[k] ?? ""; });
   drawCliSel(); drawFils(); render();
 }
 
-// ---------- Cliente do pedido e orçamento ----------
+// ---------- Cliente do pedido ----------
 function drawCliSel() {
   $("cliSel").innerHTML = opcoes([["", "Sem cliente"], ...st.clientes.map((c) => [c.id, c.nome]), ["novo", "+ Novo cliente…"]], st.cli);
 }
 $("cliSel").addEventListener("input", () => { st.cli = $("cliSel").value; render(); if (st.cli === "novo") $("cliNovo").focus(); });
 const nomeCliente = () => (st.cli === "novo" ? st.cliNovo.trim() : (st.clientes.find((c) => c.id === st.cli) || {}).nome || "");
 
+// ---------- Itens do pedido ----------
+/** A peça da tela está vazia (sem filamento nem tempo)? */
+const pecaVazia = () => !st.fils.some((f) => num(f.g) > 0) && !(num(st.h) > 0) && !(num(st.m) > 0);
+/** A peça da tela foi calculada e ainda não está no pedido. */
+const pecaPendente = () => !st.itemEdit && !pecaVazia();
+/** Item montado com a peça da tela, a quantidade e o preço por peça calculados agora. */
+const itemDaTela = (id, extra = {}) => novoItem(st, last.r, { id, vendidas: last.ped.pecas, preco: last.ped.preco, un: last.ped.un, ...extra });
+/** Status que vale para a aprovação dos itens: o do pedido salvo (a aprovação só é pedida ao sair de Orçado). */
+const statusSalvo = () => { const p = st.hist.find((h) => h.id === st.editando); return p ? statusDe(p) : "orcado"; };
+/** Itens que contam no pedido da tela: em Orçado todos, depois só os aprovados. */
+const contadosTela = () => itensContados({ status: st.pedStatus, itens: st.pedItens });
+/** Grava a peça da tela no item aberto (mantendo aprovação e peças refeitas). */
+function gravarItemAberto() {
+  const i = st.pedItens.findIndex((x) => x.id === st.itemEdit); if (i < 0) return false;
+  const ant = st.pedItens[i];
+  st.pedItens[i] = itemDaTela(ant.id, { aprovado: ant.aprovado, refeitas: ant.refeitas, custoExtra: ant.custoExtra });
+  if (imagem) { soltarImagem(ant.id); imagens[ant.id] = imagem; } else soltarImagem(ant.id);
+  imagem = null;
+  return true;
+}
+/** Adiciona a peça da tela ao pedido (ou atualiza o item aberto) e limpa a calculadora para a próxima. */
+function adicionarItem() {
+  let nome;
+  if (st.itemEdit) { gravarItemAberto(); nome = st.pedItens.find((x) => x.id === st.itemEdit)?.nome; }
+  else {
+    const novo = itemDaTela(uid()); nome = novo.nome;
+    st.pedItens.push(novo);
+    if (imagem) { imagens[novo.id] = imagem; imagem = null; }
+  }
+  limparItem();
+  msg($("itemMsg"), `“${nome}” está no pedido. Calcule a próxima peça ou salve o pedido.`);
+  return true;
+}
+$("addItem").onclick = () => { if (!st.itemEdit && pecaVazia()) return; const era = !!st.itemEdit; adicionarItem(); if (era) $("itemMsg").textContent = "Item atualizado."; };
+$("itemCancel").onclick = () => { limparItem(); $("itemMsg").hidden = true; };
+/** A peça da tela tem mudanças que se perderiam ao abrir outro item? */
+function pecaMudou() {
+  if (!st.itemEdit) return pecaPendente();
+  const it = st.pedItens.find((x) => x.id === st.itemEdit); if (!it) return false;
+  const agora = itemDaTela(it.id, { aprovado: it.aprovado, refeitas: it.refeitas, custoExtra: it.custoExtra });
+  return JSON.stringify(agora.snap) !== JSON.stringify(it.snap) || agora.vendidas !== it.vendidas;
+}
+function abrirItem(id) {
+  const it = st.pedItens.find((x) => x.id === id); if (!it) return;
+  PECA_KEYS.forEach((k) => { if (it.snap && it.snap[k] !== undefined && !CFG_KEYS.includes(k)) st[k] = clone(it.snap[k]); });
+  st.orc.qtd = String(it.vendidas || ""); st.itemEdit = it.id;
+  if (imagem) URL.revokeObjectURL(imagem.url);
+  imagem = soltarImagem(it.id, false); // a imagem volta para a peça da tela enquanto o item está aberto
+  if (imagem) imagens[it.id] = imagem; // e continua no orçamento
+  $("itemMsg").hidden = true;
+  normalizar(); carregarCampos();
+  $("itemTit").scrollIntoView({ block: "start", behavior: "smooth" });
+}
+function drawItens() {
+  const r = last.r; if (!r) return;
+  const aprovar = statusSalvo() !== "orcado" && st.pedStatus !== "orcado"; // depois de aprovado, dá para mudar a aprovação
+  const tela = itemDaTela("tela");
+  $("itensTit").textContent = st.pedItens.length ? `Itens do pedido (${st.pedItens.length})` : "Itens do pedido";
+  const linhas = st.pedItens.map((i) => {
+    const v = i.id === st.itemEdit ? tela : i, off = aprovar && i.aprovado === false;
+    return `<div class="itl${off ? " off" : ""}${i.id === st.itemEdit ? " on" : ""}">
+      <div class="ihead"><b>${esc(v.nome)}</b><span>${brl(num(v.preco) * num(v.vendidas))}</span></div>
+      <div class="sub">${num(v.vendidas)} un × ${brl(num(v.preco))}${v.snap.dims ? ` · ${esc(v.snap.dims)}` : ""}${v.snap.cores ? ` · ${esc(v.snap.cores)}` : ""}${i.id === st.itemEdit ? " · aberto na calculadora" : ""}${off ? " · não aprovado" : ""}</div>
+      ${aprovar ? `<label class="chk" style="margin-top:4px"><input type="checkbox" data-iaprov="${esc(i.id)}"${i.aprovado !== false ? " checked" : ""}> Aprovado</label>` : ""}
+      <div class="acts">${i.id === st.itemEdit ? "" : `<button type="button" data-iedit="${esc(i.id)}">Editar</button>`}<button type="button" data-idel="${esc(i.id)}">Remover</button></div>
+    </div>`;
+  });
+  $("itensList").innerHTML = linhas.length ? linhas.join("") + `<p class="sub" style="margin:8px 0 0">Soma dos itens${aprovar ? " aprovados" : ""}: <b>${brl(somaTela())}</b></p>`
+    : `<p class="hint" style="margin:0">Nenhuma peça no pedido ainda. Calcule uma peça acima e toque em “Adicionar ao pedido”; repita para cada peça.</p>`;
+  $("totalPed").placeholder = st.pedItens.length ? somaTela().toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "";
+  const tm = totalManualDe({ status: st.pedStatus, itens: st.pedItens, totalManual: st.totalManual, totalItens: st.totalItens });
+  $("totalAviso").hidden = !tm.invalido;
+  if (tm.invalido) $("totalAviso").textContent = `O total definido à mão foi para outro conjunto de itens (a aprovação ou a lista mudou). Vale a soma dos itens, ${brl(somaTela())}, até você definir o total de novo.`;
+}
+/** Soma dos itens que contam, usando a peça da tela para o item aberto. */
+function somaTela() {
+  const tela = st.itemEdit ? itemDaTela(st.itemEdit) : null;
+  return contadosTela().reduce((t, i) => { const v = tela && i.id === st.itemEdit ? tela : i; return t + num(v.preco) * num(v.vendidas); }, 0);
+}
+$("itensList").addEventListener("click", (e) => {
+  const ed = e.target.closest("[data-iedit]"), del = e.target.closest("[data-idel]");
+  if (ed) {
+    if (pecaMudou()) return confirma(ed, () => { abrirItem(ed.dataset.iedit); }, "Descartar a peça da tela?");
+    return abrirItem(ed.dataset.iedit);
+  }
+  if (del) confirma(del, () => {
+    const id = del.dataset.idel;
+    st.pedItens = st.pedItens.filter((i) => i.id !== id); soltarImagem(id);
+    if (st.itemEdit === id) limparItem(); else render();
+  }, "Remover?");
+});
+$("itensList").addEventListener("change", (e) => {
+  const id = e.target.dataset.iaprov; if (id === undefined) return;
+  const it = st.pedItens.find((i) => i.id === id); if (!it) return;
+  it.aprovado = e.target.checked; render();
+});
+$("totalPed").addEventListener("input", () => {
+  st.totalManual = $("totalPed").value;
+  st.totalItens = num(st.totalManual) > 0 ? chaveItens(contadosTela()) : "";
+  render();
+});
+
+// ---------- Orçamento ----------
+/** Peças do orçamento: os itens que contam (com a peça da tela no lugar do item aberto) e a peça da tela ainda não adicionada. */
+function pecasDoOrcamento() {
+  const tela = last.r ? itemDaTela(st.itemEdit || "tela") : null;
+  const l = contadosTela().map((i) => (tela && i.id === st.itemEdit ? { ...tela, id: i.id, tela: true } : i));
+  if (tela && pecaPendente()) l.push({ ...tela, tela: true });
+  return l.map((i) => ({ id: i.id, tela: !!i.tela, peca: i.nome, dims: i.snap && i.snap.dims, cores: i.snap && i.snap.cores, qtd: i.vendidas, unit: i.preco }));
+}
 function drawOrc() {
-  const { ped } = last; if (!ped) return;
-  const txt = textoOrcamento({ cliente: nomeCliente(), peca: st.nomePeca, dims: st.dims, cores: st.cores, qtd: ped.pecas, unit: ped.preco, prazo: st.orc.prazo, validade: st.orc.validade, obs: st.orc.obs });
+  if (!last.ped) return;
+  const pecas = pecasDoOrcamento();
+  const tm = totalManualDe({ status: st.pedStatus, itens: st.pedItens, totalManual: st.totalManual, totalItens: st.totalItens });
+  const total = tm.valor && !pecaPendente() ? tm.valor : 0;
+  const txt = textoOrcamento({ cliente: nomeCliente(), itens: pecas, total, prazo: st.orc.prazo, validade: st.orc.validade, obs: st.orc.obs });
   $("orcTxt").value = txt;
   $("orcWa").href = "https://wa.me/?text=" + encodeURIComponent(txt);
+  $("orcAviso").hidden = !(pecaPendente() && st.pedItens.length);
+  if (!$("orcAviso").hidden) $("orcAviso").textContent = "O orçamento inclui a peça da tela, que ainda não foi adicionada ao pedido.";
+  drawImagem();
 }
 $("abrirOrc").onclick = () => { const b = $("orcBox"); b.hidden = !b.hidden; if (!b.hidden) { drawOrc(); b.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
 $("orcCopy").onclick = () => copiar($("orcTxt").value, $("orcCopy"));
@@ -402,15 +563,39 @@ function consumir(p) {
   return mexeu;
 }
 const AVISOS = {
-  rolo: "Fora de “Orçado”, cada filamento do pedido precisa ser um rolo cadastrado (aba Rolos).",
+  rolo: "Fora de “Orçado”, cada filamento dos itens aprovados precisa ser um rolo cadastrado (aba Rolos).",
   pago: "Um pedido pago não volta para “Orçado”. Desmarque “Pago” antes.",
 };
-$("salvar").onclick = () => {
-  const { r, ped } = last;
-  const motivo = verificarSituacao({ para: st.pedStatus, fils: st.fils, rolos: st.rolos, pago: st.pedPago === true });
+const filsDe = (itens) => itens.flatMap((i) => (i.snap && i.snap.fils) || []);
+function fecharPaineis() { $("pendBox").hidden = $("aprovBox").hidden = true; }
+/** Painel de aprovação: uma caixa por item, marcada conforme a aprovação atual. */
+function caixasAprovacao(itens, attr) {
+  return itens.map((i) => `<label class="chk"><input type="checkbox" ${attr}="${esc(i.id)}"${i.aprovado !== false ? " checked" : ""}> ${esc(i.nome)} · ${num(i.vendidas)} un × ${brl(num(i.preco))}</label>`).join("");
+}
+
+/**
+ * Salvar o pedido, em etapas: peça da tela fora do pedido (pergunta) → aprovação dos itens ao sair de
+ * Orçado (pergunta) → regras (rolos cadastrados, pago) → grava e desconta o estoque se já estiver Pronto.
+ */
+function salvarPedido(opc = {}) {
+  fecharPaineis(); $("salvarMsg").hidden = true;
+  if (pecaPendente() && !opc.peca) { $("pendSem").hidden = !st.pedItens.length; $("pendBox").hidden = false; return; }
+  if (opc.peca === "add") adicionarItem();
+  if (st.itemEdit) gravarItemAberto();
+  if (!st.pedItens.length) { msg($("salvarMsg"), "Adicione ao menos uma peça ao pedido antes de salvar.", false); return; }
+  if (st.pedItens.length === 1) st.pedItens[0].aprovado = true;
+  const saindo = statusSalvo() === "orcado" && st.pedStatus !== "orcado";
+  if (saindo && st.pedItens.length > 1 && !opc.aprovados) {
+    $("aprovList").innerHTML = caixasAprovacao(st.pedItens, "data-ap");
+    $("aprovBox").hidden = false; return;
+  }
+  if (opc.aprovados) st.pedItens.forEach((i) => { i.aprovado = opc.aprovados.includes(i.id); });
+  const contados = contadosTela();
+  if (!contados.length) { msg($("salvarMsg"), "Marque ao menos um item como aprovado. O pedido não foi salvo.", false); return; }
+  const motivo = verificarSituacao({ para: st.pedStatus, fils: filsDe(contados), rolos: st.rolos, pago: st.pedPago === true });
   if (motivo) {
-    msg($("salvarMsg"), `${AVISOS[motivo]}${motivo === "rolo" ? " Escolha o rolo em “Filamento” ou deixe a situação como “Orçado”." : ""} O pedido não foi salvo.`, false);
-    return;
+    msg($("salvarMsg"), `${AVISOS[motivo]}${motivo === "rolo" ? " Abra o item em “Editar”, escolha o rolo em “Filamento” e salve, ou deixe a situação como “Orçado”." : ""} O pedido não foi salvo.`, false);
+    render(); return;
   }
   if (st.cli === "novo") {
     if (st.cliNovo.trim()) { const c = toca(novoCliente({ nome: st.cliNovo }, uid())); st.clientes.push(c); st.cli = c.id; }
@@ -418,13 +603,13 @@ $("salvar").onclick = () => {
     st.cliNovo = ""; $("cliNovo").value = ""; drawCliSel();
   }
   const agora = new Date(), i = st.hist.findIndex((h) => h.id === st.editando), antigo = st.hist[i];
-  const dados = { nome: st.nomePeca, cliente: st.cli, clienteNome: nomeCliente(), status: st.pedStatus, pago: !!st.pedPago, vendidas: ped.pecas, preco: ped.preco, un: ped.un };
+  const dados = { cliente: st.cli, clienteNome: nomeCliente(), status: st.pedStatus, pago: !!st.pedPago, itens: clone(st.pedItens), totalManual: st.totalManual, totalItens: st.totalItens };
   let pedido;
   if (antigo) {
     // Edição: atualiza o mesmo pedido, mantendo a data de criação e a marca de estoque já descontado.
-    pedido = st.hist[i] = toca(entradaHistorico(st, r, { ...dados, id: antigo.id, data: antigo.data, dia: antigo.dia, consumido: antigo.consumido === true, refeitas: antigo.refeitas, custoExtra: antigo.custoExtra }));
+    pedido = st.hist[i] = toca(montarPedido({ ...dados, id: antigo.id, data: antigo.data, dia: antigo.dia, consumido: antigo.consumido === true }));
   } else {
-    pedido = toca(entradaHistorico(st, r, { ...dados, id: uid(), data: agora.toISOString(), dia: ymd(agora) }));
+    pedido = toca(montarPedido({ ...dados, id: uid(), data: agora.toISOString(), dia: ymd(agora) }));
     st.hist.unshift(pedido);
     st.editando = pedido.id; // salvar de novo atualiza este pedido em vez de criar outro
   }
@@ -432,7 +617,17 @@ $("salvar").onclick = () => {
   if (baixou) drawFils();
   render();
   marcarSalvo();
+  if (pecaPendente()) { st.base = "peça da tela fora do pedido"; save(); } // salvo sem a peça da tela: ela ainda conta como alteração
   msg($("salvarMsg"), (antigo ? "Alterações salvas ✓" : "Pedido salvo ✓") + (baixou ? " Filamento descontado dos rolos." : ""));
+}
+$("salvar").onclick = () => salvarPedido();
+$("pendAdd").onclick = () => salvarPedido({ peca: "add" });
+$("pendSem").onclick = () => salvarPedido({ peca: "sem" });
+$("pendCancel").onclick = $("aprovCancel").onclick = () => fecharPaineis();
+$("aprovOk").onclick = () => {
+  const ids = [...document.querySelectorAll("#aprovList [data-ap]")].filter((c) => c.checked).map((c) => c.dataset.ap);
+  if (!ids.length) { aviso($("aprovOk"), "Marque ao menos um item"); return; }
+  salvarPedido({ peca: "sem", aprovados: ids });
 };
 
 const filtro = { texto: "", status: "", periodo: "", cliente: "", pago: "" };
@@ -452,33 +647,66 @@ $("fPago").innerHTML = opcoes([["", "Todos"], ["sim", "Pagos"], ["nao", "A receb
   $(id).addEventListener("input", () => { filtro[k] = $(id).value; drawHistList(); });
 });
 function drawHist() {
-  bloqueado = {}; refazendo = "";
+  bloqueado = {}; refazendo = ""; aprovando = {};
   if (filtro.cliente && !st.clientes.some((c) => c.id === filtro.cliente)) filtro.cliente = "";
   $("fCliente").innerHTML = opcoes([["", "Todos"], ...st.clientes.map((c) => [c.id, c.nome])], filtro.cliente);
   drawHistList();
 }
+let aprovando = {}; // { id, para } do pedido que está saindo de Orçado e precisa da aprovação dos itens
 function drawHistList() {
   const lista = filtrarHistorico(st.hist, { texto: filtro.texto, status: filtro.status, cliente: filtro.cliente, pago: filtro.pago, ...periodo(filtro.periodo) });
   const soma = lista.reduce((t, e) => t + valoresPedido(e).receita, 0);
   $("histTit").textContent = `Pedidos (${st.hist.length})`;
   $("histSoma").textContent = st.hist.length ? `${lista.length === st.hist.length ? "Todos os" : `${lista.length} de`} ${st.hist.length} pedido(s) · ${brl(soma)} no total` : "";
   $("histList").innerHTML = lista.length ? lista.map((e) => {
-    const v = valoresPedido(e);
+    const v = valoresPedido(e), itens = itensDe(e), orcado = statusDe(e) === "orcado";
+    const titulo = itens.length === 1 ? itens[0].nome : `${itens.length} itens`;
+    const linhasItens = itens.map((i) => {
+      const fora = !orcado && i.aprovado === false;
+      return `<div class="sub" style="${fora ? "opacity:.6;" : ""}margin-top:2px">• ${esc(i.nome)} — ${num(i.vendidas) || 1} un × ${brl(num(i.preco))}${fora ? " · não aprovado" : ""}${num(i.refeitas) ? ` · ${Math.round(num(i.refeitas))} refeita(s)${num(i.custoExtra) ? ` (−${brl(num(i.custoExtra))} no lucro)` : ""}` : ""}</div>`;
+    }).join("");
+    const refazer = e.id === refazendo ? `<div class="painel">
+      ${itens.length > 1 ? `<label>Item refeito</label><select data-ri>${opcoes(itensContados(e).map((i) => [i.id, i.nome]), "")}</select>` : ""}
+      <div class="row one" style="margin:10px 0 0"><div><label>Peças refeitas (defeito, reimpressão)</label><div class="fld"><input inputmode="numeric" data-rq value="1"><span class="u">un</span></div></div></div>
+      <p class="hint" style="margin:0">Desconta dos rolos o filamento dessas peças. O custo por peça do item escolhido sai do lucro só se você quiser: reduzir o lucro deste pedido?</p>
+      <div class="acts"><button type="button" class="pri" data-rfaz="lucro">Descontar e reduzir o lucro</button><button type="button" data-rfaz="estoque">Descontar só do estoque</button><button type="button" data-rfaz="cancelar">Cancelar</button></div></div>` : "";
+    const aprov = e.id === aprovando.id ? `<div class="painel"><p class="warn" style="margin:0">Quais itens foram aprovados pelo cliente?</p>${caixasAprovacao(itens, "data-lap")}
+      <div class="acts"><button type="button" class="pri" data-lapok>Confirmar</button><button type="button" data-lapcancel>Cancelar</button></div></div>` : "";
     return `<div class="item">
-    <div class="ihead"><b>${esc(e.nome)}</b><span>${brl(v.receita)}</span></div>
-    <div class="sub">${e.clienteNome ? esc(e.clienteNome) + " · " : ""}${diaBr(e)} · ${v.pecas} peça(s) × ${brl(num(e.preco))} · lucro ${brl(v.lucro)}</div>
-    <div class="sub">${dec(v.filamento)} g de filamento · ${tempo(num(e.horas))} por mesa · custo ${brl(num(e.un))} por peça</div>
+    <div class="ihead"><b>${esc(titulo)}</b><span>${brl(v.receita)}</span></div>
+    <div class="sub">${e.clienteNome ? esc(e.clienteNome) + " · " : ""}${diaBr(e)} · ${v.pecas} peça(s) · lucro ${brl(v.lucro)} · ${dec(v.filamento)} g de filamento</div>
+    ${linhasItens}
+    ${v.manual ? `<div class="sub">Total definido à mão (soma dos itens: ${brl(v.soma)})</div>` : ""}
+    ${v.totalInvalido ? `<p class="warn" style="margin:6px 0 0">O total definido à mão não vale mais, porque os itens aprovados mudaram; usando a soma. Edite o pedido para definir de novo.</p>` : ""}
     ${e.id === bloqueado.id ? `<p class="warn" style="margin:6px 0 0">${AVISOS[bloqueado.motivo]}${bloqueado.motivo === "rolo" ? " Toque em “Editar”, escolha os rolos e salve." : ""}</p>` : ""}
-    <div class="sub">${statusDe(e) === "orcado" ? "Orçamento" : pagoDe(e) ? "Pago" : "A receber"}${e.consumido ? " · filamento descontado dos rolos" : ""}${num(e.refeitas) ? ` · ${Math.round(num(e.refeitas))} peça(s) refeita(s)` : ""}${num(e.custoExtra) ? ` (−${brl(num(e.custoExtra))} no lucro)` : ""}</div>
-    <div class="rrow"><div><label>Situação</label><select data-status="${esc(e.id)}">${opcoes(STATUS, statusDe(e))}</select></div>
+    <div class="sub">${orcado ? "Orçamento" : pagoDe(e) ? "Pago" : "A receber"}${e.consumido ? " · filamento descontado dos rolos" : ""}</div>
+    <div class="rrow"><div><label>Situação</label><select data-status="${esc(e.id)}">${opcoes(STATUS, e.id === aprovando.id ? aprovando.para : statusDe(e))}</select></div>
     <button type="button" data-abrir="${esc(e.id)}">Editar</button></div>
-    <label class="chk"${statusDe(e) === "orcado" ? ' style="opacity:.5"' : ""}><input type="checkbox" data-pago="${esc(e.id)}"${pagoDe(e) ? " checked" : ""}${statusDe(e) === "orcado" ? " disabled" : ""}> Pago${statusDe(e) === "orcado" ? " (a partir de Aprovado)" : ""}</label>
-    ${e.id === refazendo ? `<div class="row one" style="margin:12px 0 0"><div><label>Peças refeitas (defeito, reimpressão)</label><div class="fld"><input inputmode="numeric" data-rq value="1"><span class="u">un</span></div></div></div>
-    <p class="hint" style="margin:0">Desconta dos rolos o filamento dessas peças. O custo é de ${brl(num(e.un))} por peça: quer reduzir o lucro deste pedido nesse valor?</p>
-    <div class="acts"><button type="button" class="pri" data-rfaz="lucro">Descontar e reduzir o lucro</button><button type="button" data-rfaz="estoque">Descontar só do estoque</button><button type="button" data-rfaz="cancelar">Cancelar</button></div>` : ""}
+    ${aprov}
+    <label class="chk"${orcado ? ' style="opacity:.5"' : ""}><input type="checkbox" data-pago="${esc(e.id)}"${pagoDe(e) ? " checked" : ""}${orcado ? " disabled" : ""}> Pago${orcado ? " (a partir de Aprovado)" : ""}</label>
+    ${refazer}
     <div class="acts"><button type="button" data-dup="${esc(e.id)}">Duplicar</button>${e.consumido ? `<button type="button" data-refazer="${esc(e.id)}">Refazer peça</button>` : ""}<button type="button" data-excluir="${esc(e.id)}">Excluir</button></div>
   </div>`;
-  }).join("") : `<p class="hint" style="margin:0">${st.hist.length ? "Nenhum pedido corresponde aos filtros." : "Nenhum pedido salvo ainda. Na aba Calcular, dê um nome à peça e toque em “Salvar pedido”."}</p>`;
+  }).join("") : `<p class="hint" style="margin:0">${st.hist.length ? "Nenhum pedido corresponde aos filtros." : "Nenhum pedido salvo ainda. Na aba Calcular, adicione as peças ao pedido e toque em “Salvar pedido”."}</p>`;
+}
+/** Muda a situação de um pedido da lista, conferindo as regras; `aprovados` vem do painel de aprovação. */
+function mudarSituacao(it, para, aprovados) {
+  const itens = itensDe(it).map((i) => ({ ...i, aprovado: aprovados ? aprovados.includes(i.id) : i.aprovado !== false }));
+  if (itens.length === 1) itens[0].aprovado = true;
+  const contados = itensContados({ status: para, itens });
+  if (!contados.length) { aviso(document.querySelector("[data-lapok]") || $("histTit"), "Marque ao menos um item"); return; }
+  const motivo = verificarSituacao({ para, fils: filsDe(contados), rolos: st.rolos, pago: pagoDe(it) });
+  aprovando = {};
+  if (motivo) { bloqueado = { id: it.id, motivo }; drawHistList(); return; } // redesenhar devolve a situação anterior ao campo
+  bloqueado = {};
+  it.itens = itens; it.status = para; toca(it);
+  if (st.editando === it.id) {
+    st.pedStatus = it.status; $("pedStatus").value = it.status;
+    st.pedItens = st.pedItens.map((i) => ({ ...i, aprovado: (itens.find((x) => x.id === i.id) || i).aprovado }));
+  }
+  // Passou a Pronto ou Entregue: desconta o filamento dos rolos, se ainda não tinha descontado.
+  if (consumir(it)) drawFils();
+  render(); drawHistList();
 }
 $("histList").addEventListener("change", (e) => {
   const idPago = e.target.dataset.pago;
@@ -491,24 +719,29 @@ $("histList").addEventListener("change", (e) => {
   }
   const id = e.target.dataset.status; if (id === undefined) return;
   const it = st.hist.find((h) => h.id === id); if (!it) return;
-  const motivo = verificarSituacao({ para: e.target.value, fils: it.snap && it.snap.fils, rolos: st.rolos, pago: pagoDe(it) });
-  if (motivo) { bloqueado = { id: it.id, motivo }; drawHistList(); return; } // redesenhar devolve a situação anterior ao campo
-  bloqueado = {};
-  it.status = e.target.value; toca(it);
-  if (st.editando === it.id) { st.pedStatus = it.status; $("pedStatus").value = it.status; }
-  // Passou a Pronto ou Entregue: desconta o filamento dos rolos, se ainda não tinha descontado.
-  if (consumir(it)) drawFils();
-  render(); drawHistList();
+  const para = e.target.value;
+  // Saindo de Orçado com mais de um item: pergunta quais foram aprovados antes de mudar.
+  if (statusDe(it) === "orcado" && para !== "orcado" && itensDe(it).length > 1) { aprovando = { id: it.id, para }; bloqueado = {}; drawHistList(); return; }
+  aprovando = {};
+  mudarSituacao(it, para);
 });
 $("histList").addEventListener("click", (e) => {
   const a = e.target.closest("[data-abrir]"), x = e.target.closest("[data-excluir]"), d = e.target.closest("[data-dup]");
   const rf = e.target.closest("[data-refazer]"), faz = e.target.closest("[data-rfaz]");
+  if (e.target.closest("[data-lapcancel]")) { aprovando = {}; drawHistList(); return; }
+  if (e.target.closest("[data-lapok]")) {
+    const it = st.hist.find((h) => h.id === aprovando.id); if (!it) return;
+    const ids = [...e.target.closest(".item").querySelectorAll("[data-lap]")].filter((c) => c.checked).map((c) => c.dataset.lap);
+    if (!ids.length) { aviso(e.target.closest("[data-lapok]"), "Marque ao menos um item"); return; }
+    mudarSituacao(it, aprovando.para, ids); return;
+  }
   if (rf) { refazendo = refazendo === rf.dataset.refazer ? "" : rf.dataset.refazer; drawHistList(); return; }
   if (faz) {
     // Peça refeita: desconta o filamento de novo; reduzir o lucro só se a pessoa escolher.
-    const i = st.hist.findIndex((h) => h.id === refazendo), campo0 = faz.closest(".item").querySelector("[data-rq]");
+    const i = st.hist.findIndex((h) => h.id === refazendo), caixa = faz.closest(".item");
+    const campo0 = caixa.querySelector("[data-rq]"), sel = caixa.querySelector("[data-ri]");
     if (faz.dataset.rfaz !== "cancelar" && i >= 0) {
-      const res = reimprimir(st.rolos, st.hist[i], campo0 ? campo0.value : 1, faz.dataset.rfaz === "lucro");
+      const res = reimprimir(st.rolos, st.hist[i], campo0 ? campo0.value : 1, faz.dataset.rfaz === "lucro", sel ? sel.value : undefined);
       if (!res) { campo0.focus(); return; }
       const antes = Object.fromEntries(st.rolos.map((r) => [r.id, r.resto]));
       st.rolos = res.rolos; st.rolos.forEach((r) => { if (r.resto !== antes[r.id]) toca(r); });
@@ -518,23 +751,41 @@ $("histList").addEventListener("click", (e) => {
     refazendo = ""; drawHistList(); return;
   }
   if (d) {
-    // Duplicar: novo pedido como orçamento, com o preço sugerido recalculado pelos valores de hoje.
-    const it = st.hist.find((h) => h.id === d.dataset.dup); if (!it || !it.snap) return;
-    const base = { ...st, ...atualizarPeca(it.snap, { lucro: st.padrao.lucro, precos: st.padrao.precos, rolos: st.rolos }) };
-    const r = calcular(base), pecas = Math.max(1, Math.round(num(it.vendidas)) || r.qtd), lote = precoLote(base, pecas), agora = new Date();
-    st.hist.unshift(toca(entradaHistorico(base, r, {
-      id: uid(), data: agora.toISOString(), dia: ymd(agora), nome: it.nome,
-      cliente: st.clientes.some((c) => c.id === it.cliente) ? it.cliente : "", clienteNome: it.clienteNome, status: "orcado", vendidas: pecas, preco: lote.preco, un: lote.un,
+    // Duplicar: novo pedido como orçamento, com todos os itens e o preço sugerido recalculado pelos valores de hoje.
+    const it = st.hist.find((h) => h.id === d.dataset.dup); if (!it) return;
+    const itens = itensDe(it).map((i) => {
+      const base = { ...st, ...atualizarPeca(i.snap, { lucro: st.padrao.lucro, precos: st.padrao.precos, rolos: st.rolos }) };
+      const r = calcular(base), pecas = Math.max(1, Math.round(num(i.vendidas)) || r.qtd), lote = precoLote(base, pecas);
+      return novoItem(base, r, { id: uid() + i.id.slice(-3), vendidas: pecas, preco: lote.preco, un: lote.un });
+    });
+    const agora = new Date();
+    st.hist.unshift(toca(montarPedido({
+      id: uid(), data: agora.toISOString(), dia: ymd(agora), status: "orcado", itens,
+      cliente: st.clientes.some((c) => c.id === it.cliente) ? it.cliente : "", clienteNome: it.clienteNome,
     })));
     save(); drawHistList(); window.scrollTo(0, 0);
     return;
   }
   if (a) {
-    const it = st.hist.find((h) => h.id === a.dataset.abrir); if (!it || !it.snap) return;
-    PECA_KEYS.forEach((k) => { if (it.snap[k] !== undefined) st[k] = clone(it.snap[k]); });
-    st.editando = it.id; $("salvarMsg").hidden = true;
-    st.cli = it.cliente || ""; st.pedStatus = statusDe(it); st.pedPago = pagoDe(it); st.orc.qtd = it.vendidas ? String(it.vendidas) : ""; st.cfgMod = Date.now();
-    normalizar(); carregarCampos(); marcarSalvo(); mostrar("calcular"); location.hash = "calcular"; window.scrollTo(0, 0);
+    const it = st.hist.find((h) => h.id === a.dataset.abrir); if (!it) return;
+    const abrir = () => {
+      const p = atualizarPedido(it);
+      limparImagens(); fecharPaineis();
+      st.editando = p.id; st.pedItens = clone(p.itens);
+      st.totalManual = p.totalManual ? campo(p.totalManual) : ""; st.totalItens = p.totalItens || "";
+      st.cli = p.cliente || ""; st.pedStatus = statusDe(p); st.pedPago = pagoDe(p);
+      $("salvarMsg").hidden = $("itemMsg").hidden = true;
+      if (imagem) { URL.revokeObjectURL(imagem.url); imagem = null; }
+      const primeiro = st.pedItens[0];
+      if (primeiro) {
+        PECA_KEYS.forEach((k) => { if (primeiro.snap && primeiro.snap[k] !== undefined) st[k] = clone(primeiro.snap[k]); });
+        st.orc.qtd = String(primeiro.vendidas || ""); st.itemEdit = primeiro.id; st.cfgMod = Date.now();
+      }
+      normalizar(); carregarCampos(); marcarSalvo(); mostrar("calcular"); location.hash = "calcular"; window.scrollTo(0, 0);
+    };
+    // Abrir outro pedido por cima de um com alterações não salvas: confirma antes.
+    if (temAlteracao() && st.editando !== it.id) return confirma(a, abrir, "Descartar alterações?");
+    return abrir();
   }
   if (x) confirma(x, () => { st.hist = st.hist.filter((h) => h.id !== x.dataset.excluir); apaga(x.dataset.excluir); normalizar(); render(); drawHistList(); });
 });

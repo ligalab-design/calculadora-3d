@@ -108,6 +108,7 @@ tr.tot td{font-weight:700;border-bottom:0;padding-top:11px}
 .stock.low i{background:var(--warn)}
 .rrow{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:10px;align-items:end}
 .msg{font-size:.84rem;margin:12px 0 0;font-weight:500}
+.novo{margin:0 0 14px}.novo button{width:100%}
 #orcImg{display:block;width:100%;max-width:340px;margin:6px auto 0;border-radius:12px;border:1px solid var(--line);background:#f8f3ef}
 label.btn:not(.add){font-size:1rem;color:var(--ink);margin:0}
 .nvbar{width:100%;margin:-6px 0 16px;border-color:var(--tan);color:var(--tan-ink);font-size:.82rem;font-weight:600;min-height:42px}
@@ -134,6 +135,7 @@ footer{text-align:center;color:var(--mut);font-size:.8rem;font-style:italic;marg
 <button type="button" class="nvbar" id="nvBar" hidden></button>
 
 <!-- ============ CALCULAR ============ -->
+<div data-view="calcular" class="novo"><button class="pri" id="novoTopo" type="button">+ Novo pedido</button></div>
 <div class="grid" data-view="calcular">
 <div>
   <section class="card"><details open>
@@ -314,6 +316,7 @@ footer{text-align:center;color:var(--mut);font-size:.8rem;font-style:italic;marg
 
 <!-- ============ HISTÓRICO ============ -->
 <div data-view="historico" hidden>
+  <div class="novo"><button class="pri" id="novoPedidos" type="button">+ Novo pedido</button></div>
   <section class="card">
     <p class="h" id="histTit">Pedidos</p>
     <input id="fTexto" type="search" placeholder="Buscar por peça ou cliente" autocomplete="off">

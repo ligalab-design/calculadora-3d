@@ -88,10 +88,10 @@ const toca = (item) => { item.mod = Date.now(); return item; };
 const apaga = (id) => { st.apagados[id] = Date.now(); };
 
 /** Botão de ação destrutiva: o primeiro toque pede confirmação, o segundo executa. */
-function confirma(btn, fn) {
+function confirma(btn, fn, pergunta = "Confirmar?") {
   if (btn.dataset.c) return fn();
   const t = btn.textContent;
-  btn.dataset.c = "1"; btn.textContent = "Confirmar?";
+  btn.dataset.c = "1"; btn.textContent = pergunta;
   setTimeout(() => { if (btn.isConnected) { delete btn.dataset.c; btn.textContent = t; } }, 3000);
 }
 function aviso(btn, txt, ms = 1800) {
@@ -328,8 +328,27 @@ $("copy").onclick = () => {
     ...parts.map((p) => `${p[0]}: ${brl(p[1])}`), `Custo total: ${brl(r.total)}`, `Custo por peça: ${brl(r.un)}`,
     `Preço de venda por peça: ${brl(r.precoFinal)}${manual ? ` (definido manualmente; sugerido ${brl(r.preco)})` : ""}`].join("\n"), $("copy"));
 };
+// ---------- Alterações não salvas na peça da tela ----------
+// Retrato do que foi salvo (ou aberto, ou começado do zero) por último. Ajustes gerais
+// (impressora, energia, taxa…) ficam de fora: mudar um deles não é mexer no pedido.
+const CAMPOS_PECA = PECA_KEYS.filter((k) => !CFG_KEYS.includes(k));
+const fotoPeca = () => JSON.stringify([CAMPOS_PECA.map((k) => st[k] ?? ""), st.cli, st.cli === "novo" ? st.cliNovo : "", st.pedStatus, st.pedPago === true, st.orc.qtd || ""]);
+const marcarSalvo = () => { st.base = fotoPeca(); save(); };
+const temAlteracao = () => st.base !== fotoPeca();
+
+/** Novo pedido a partir de qualquer botão: se a peça na tela tem alterações não salvas, pede confirmação. */
+function pedirNovoPedido(btn, depois) {
+  const fazer = () => { limparPeca(); if (depois) depois(); };
+  if (!temAlteracao()) return fazer();
+  confirma(btn, () => { delete btn.dataset.c; btn.textContent = btn.dataset.rot || "Novo pedido"; fazer(); }, "Descartar alterações?");
+}
+["reset", "novoTopo", "novoPedidos"].forEach((id) => {
+  const b = $(id); b.dataset.rot = b.textContent;
+  b.onclick = () => pedirNovoPedido(b, id === "novoPedidos" ? () => { mostrar("calcular"); location.hash = "calcular"; window.scrollTo(0, 0); } : () => window.scrollTo(0, 0));
+});
+
 // Novo pedido: limpa a peça e aplica os padrões (margem, tempo de trabalho e preço do PLA).
-$("reset").onclick = () => {
+function limparPeca() {
   ["h", "m", "extra"].forEach((id) => { st[id] = "0"; });
   st.mo = st.padrao.mo; st.lucro = st.padrao.lucro;
   st.qtd = "1"; st.precoFinal = ""; st.nomePeca = ""; st.dims = ""; st.cores = ""; st.orc.qtd = ""; st.pedStatus = "orcado"; st.pedPago = false; st.cli = ""; st.editando = "";
@@ -337,7 +356,8 @@ $("reset").onclick = () => {
   $("impMsg").hidden = true; $("salvarMsg").hidden = true;
   definirImagem(null);
   carregarCampos();
-};
+  marcarSalvo();
+}
 // Padrões para novos pedidos.
 const PD = { pdLucro: ["lucro"], pdMo: ["mo"], pdPLA: ["precos", "PLA"], pdPETG: ["precos", "PETG"], pdASA: ["precos", "ASA"], pdTPU: ["precos", "TPU"], pdOutro: ["precos", "Outro"] };
 const pdValor = (c) => (c.length === 1 ? st.padrao[c[0]] : st.padrao[c[0]][c[1]]);
@@ -411,6 +431,7 @@ $("salvar").onclick = () => {
   const baixou = consumir(pedido);
   if (baixou) drawFils();
   render();
+  marcarSalvo();
   msg($("salvarMsg"), (antigo ? "Alterações salvas ✓" : "Pedido salvo ✓") + (baixou ? " Filamento descontado dos rolos." : ""));
 };
 
@@ -513,7 +534,7 @@ $("histList").addEventListener("click", (e) => {
     PECA_KEYS.forEach((k) => { if (it.snap[k] !== undefined) st[k] = clone(it.snap[k]); });
     st.editando = it.id; $("salvarMsg").hidden = true;
     st.cli = it.cliente || ""; st.pedStatus = statusDe(it); st.pedPago = pagoDe(it); st.orc.qtd = it.vendidas ? String(it.vendidas) : ""; st.cfgMod = Date.now();
-    normalizar(); carregarCampos(); mostrar("calcular"); location.hash = "calcular"; window.scrollTo(0, 0);
+    normalizar(); carregarCampos(); marcarSalvo(); mostrar("calcular"); location.hash = "calcular"; window.scrollTo(0, 0);
   }
   if (x) confirma(x, () => { st.hist = st.hist.filter((h) => h.id !== x.dataset.excluir); apaga(x.dataset.excluir); normalizar(); render(); drawHistList(); });
 });
@@ -659,7 +680,7 @@ $("bImport").onclick = () => confirma($("bImport"), async () => {
   st.apagados = {}; st.cfgMod = Date.now();
   [...st.hist, ...st.clientes, ...st.rolos].forEach(toca);
   normalizar(); save();
-  carregarCampos(); drawClientes();
+  carregarCampos(); marcarSalvo(); drawClientes();
   $("bFile").value = ""; b.disabled = true;
   msg($("iMsg"), `Backup importado: ${st.hist.length} pedido(s), ${st.clientes.length} cliente(s) e ${st.rolos.length} rolo(s).`);
 });
@@ -701,6 +722,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 window.addEventListener("online", () => nuvem.retomar());
 
 // ---------- Início ----------
+if (typeof st.base !== "string") st.base = fotoPeca(); // primeira abertura: a peça da tela conta como ponto de partida
 drawImagem();
 $("versao").textContent = "v" + VERSAO;
 drawCliSel(); drawFils(); render(); mostrar(location.hash.slice(1));

@@ -109,6 +109,9 @@ tr.tot td{font-weight:700;border-bottom:0;padding-top:11px}
 .rrow{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:10px;align-items:end}
 .msg{font-size:.84rem;margin:12px 0 0;font-weight:500}
 .novo{margin:0 0 14px}.novo button{width:100%}
+.abas{display:flex;gap:6px;overflow-x:auto;margin:12px -4px 0;padding:2px 4px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.abas::-webkit-scrollbar{display:none}
+.abas button{flex:none;min-height:38px;padding:0 14px;border-radius:99px;font-size:.82rem;font-weight:600;color:var(--mut);white-space:nowrap}
+.abas button[aria-selected="true"]{background:var(--hero);color:var(--hero-ink);border-color:var(--hero)}
 .painel{border:1px solid var(--tan);border-radius:12px;padding:12px;margin-top:12px}
 .galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:6px}
 .galeria figure{margin:0}.galeria img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:#f8f3ef}
@@ -353,15 +356,8 @@ footer{text-align:center;color:var(--mut);font-size:.8rem;font-style:italic;marg
   <div class="novo"><button class="pri" id="novoPedidos" type="button">+ Novo pedido</button></div>
   <section class="card">
     <p class="h" id="histTit">Pedidos</p>
-    <input id="fTexto" type="search" placeholder="Buscar por peça ou cliente" autocomplete="off">
-    <div class="row" style="margin:10px 0 0">
-      <div><label for="fStatus">Situação</label><select id="fStatus"></select></div>
-      <div><label for="fPago">Pagamento</label><select id="fPago"></select></div>
-    </div>
-    <div class="row" style="margin:10px 0 0">
-      <div><label for="fPeriodo">Período</label><select id="fPeriodo"></select></div>
-      <div><label for="fCliente">Cliente</label><select id="fCliente"></select></div>
-    </div>
+    <input id="fTexto" type="search" placeholder="Buscar por cliente ou peça" autocomplete="off">
+    <div class="abas" id="histAbas" role="tablist" aria-label="Situação dos pedidos"></div>
     <p class="sub" id="histSoma" style="margin-top:10px"></p>
   </section>
   <section class="card">

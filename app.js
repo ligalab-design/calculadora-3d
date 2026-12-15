@@ -1,7 +1,7 @@
 // Tela do app: liga os campos aos cálculos (calc.js), aos dados (dados.js) e à importação (importar.js).
 import { num, calcular, tabelaQuantidade, precoLote } from "./calc.js";
 import {
-  PECA_KEYS, STATUS, CONSOME, statusDe, pagoDe, atualizarPedido, consumirEstoque, verificarSituacao, reimprimir,
+  PECA_KEYS, STATUS, CONSOME, statusDe, pagoDe, vendido, atualizarPedido, consumirEstoque, verificarSituacao, reimprimir,
   novoItem, montarPedido, itensDe, itensContados, chaveItens, totalManualDe, precoKg, novoRolo, editarRolo, duplicarRolo, faltaEstoque, estoqueBaixo, novoCliente, atualizarPeca,
   valoresPedido, filtrarHistorico, resumoVendas, textoOrcamento, montarBackup, lerBackup,
 } from "./dados.js";
@@ -630,34 +630,31 @@ $("aprovOk").onclick = () => {
   salvarPedido({ peca: "sem", aprovados: ids });
 };
 
-const filtro = { texto: "", status: "", periodo: "", cliente: "", pago: "" };
+// Busca por cliente ou peça e abas por situação (Todos, uma por situação e "A receber").
+const filtro = { texto: "", aba: "" };
+const ABAS = [["", "Todos"], ["orcado", "Orçados"], ["aprovado", "Aprovados"], ["producao", "Em produção"], ["pronto", "Prontos"], ["entregue", "Entregues"], ["receber", "A receber"]];
 let bloqueado = {}; // { id, motivo } do pedido cuja mudança de situação acabou de ser recusada
 let refazendo = ""; // id do pedido com o painel "Refazer peça" aberto
-function periodo(p) {
-  const h = new Date(), a = h.getFullYear(), m = h.getMonth();
-  if (p === "mes") return { de: ymd(new Date(a, m, 1)), ate: ymd(new Date(a, m + 1, 0)) };
-  if (p === "anterior") return { de: ymd(new Date(a, m - 1, 1)), ate: ymd(new Date(a, m, 0)) };
-  if (p === "ano") return { de: `${a}-01-01`, ate: `${a}-12-31` };
-  return {};
-}
-$("fStatus").innerHTML = opcoes([["", "Todas"], ...STATUS], "");
-$("fPeriodo").innerHTML = opcoes([["", "Tudo"], ["mes", "Este mês"], ["anterior", "Mês passado"], ["ano", "Este ano"]], "");
-$("fPago").innerHTML = opcoes([["", "Todos"], ["sim", "Pagos"], ["nao", "A receber"]], "");
-[["fTexto", "texto"], ["fStatus", "status"], ["fPeriodo", "periodo"], ["fCliente", "cliente"], ["fPago", "pago"]].forEach(([id, k]) => {
-  $(id).addEventListener("input", () => { filtro[k] = $(id).value; drawHistList(); });
+$("fTexto").addEventListener("input", () => { filtro.texto = $("fTexto").value; drawHistList(); });
+$("histAbas").innerHTML = ABAS.map(([v, t]) => `<button type="button" role="tab" data-aba="${v}">${t}</button>`).join("");
+$("histAbas").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-aba]"); if (!b) return;
+  filtro.aba = b.dataset.aba; drawHistList();
 });
 function drawHist() {
   bloqueado = {}; refazendo = ""; aprovando = {};
-  if (filtro.cliente && !st.clientes.some((c) => c.id === filtro.cliente)) filtro.cliente = "";
-  $("fCliente").innerHTML = opcoes([["", "Todos"], ...st.clientes.map((c) => [c.id, c.nome])], filtro.cliente);
+  filtro.aba = ""; // a aba Pedidos sempre abre em "Todos"
   drawHistList();
 }
 let aprovando = {}; // { id, para } do pedido que está saindo de Orçado e precisa da aprovação dos itens
 function drawHistList() {
-  const lista = filtrarHistorico(st.hist, { texto: filtro.texto, status: filtro.status, cliente: filtro.cliente, pago: filtro.pago, ...periodo(filtro.periodo) });
+  const receber = filtro.aba === "receber";
+  let lista = filtrarHistorico(st.hist, { texto: filtro.texto, status: receber ? "" : filtro.aba, pago: receber ? "nao" : "" });
+  if (receber) lista = lista.filter(vendido); // a receber: aprovados em diante e ainda não pagos
   const soma = lista.reduce((t, e) => t + valoresPedido(e).receita, 0);
+  document.querySelectorAll("#histAbas [data-aba]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.aba === filtro.aba)));
   $("histTit").textContent = `Pedidos (${st.hist.length})`;
-  $("histSoma").textContent = st.hist.length ? `${lista.length === st.hist.length ? "Todos os" : `${lista.length} de`} ${st.hist.length} pedido(s) · ${brl(soma)} no total` : "";
+  $("histSoma").textContent = st.hist.length ? `${lista.length} pedido(s) · ${brl(soma)}${receber ? " a receber" : " no total"}` : "";
   $("histList").innerHTML = lista.length ? lista.map((e) => {
     const v = valoresPedido(e), itens = itensDe(e), orcado = statusDe(e) === "orcado";
     const titulo = itens.length === 1 ? itens[0].nome : `${itens.length} itens`;
@@ -687,7 +684,7 @@ function drawHistList() {
     ${refazer}
     <div class="acts"><button type="button" data-dup="${esc(e.id)}">Duplicar</button>${e.consumido ? `<button type="button" data-refazer="${esc(e.id)}">Refazer peça</button>` : ""}<button type="button" data-excluir="${esc(e.id)}">Excluir</button></div>
   </div>`;
-  }).join("") : `<p class="hint" style="margin:0">${st.hist.length ? "Nenhum pedido corresponde aos filtros." : "Nenhum pedido salvo ainda. Na aba Calcular, adicione as peças ao pedido e toque em “Salvar pedido”."}</p>`;
+  }).join("") : `<p class="hint" style="margin:0">${st.hist.length ? (filtro.texto ? "Nenhum pedido encontrado nesta aba." : "Nenhum pedido nesta aba.") : "Nenhum pedido salvo ainda. Na aba Calcular, adicione as peças ao pedido e toque em “Salvar pedido”."}</p>`;
 }
 /** Muda a situação de um pedido da lista, conferindo as regras; `aprovados` vem do painel de aprovação. */
 function mudarSituacao(it, para, aprovados) {
@@ -895,7 +892,12 @@ function drawClientes() {
 }
 $("cliList").addEventListener("click", (e) => {
   const v = e.target.closest("[data-cver]"), x = e.target.closest("[data-cdel]");
-  if (v) { Object.assign(filtro, { texto: "", status: "", periodo: "", cliente: v.dataset.cver }); ["fTexto", "fStatus", "fPeriodo"].forEach((id) => { $(id).value = ""; }); mostrar("historico"); location.hash = "historico"; window.scrollTo(0, 0); }
+  if (v) {
+    // Ver pedidos do cliente: abre Pedidos em "Todos" com a busca pelo nome dele.
+    const c = st.clientes.find((x) => x.id === v.dataset.cver);
+    mostrar("historico"); filtro.texto = c ? c.nome : ""; $("fTexto").value = filtro.texto; drawHistList();
+    location.hash = "historico"; window.scrollTo(0, 0);
+  }
   // Excluir o cliente não mexe nos pedidos dele: eles continuam com o nome que tinham.
   if (x) confirma(x, () => { st.clientes = st.clientes.filter((c) => c.id !== x.dataset.cdel); apaga(x.dataset.cdel); normalizar(); save(); drawClientes(); drawCliSel(); render(); });
 });
@@ -961,7 +963,7 @@ nuvem = criarNuvem({
   obterDoc: () => documento(st),
   aplicarDoc: (doc) => {
     aplicando = true;
-    try { aplicar(st, doc); normalizar(); carregarCampos(); drawHist(); drawResumo(); drawRolos(); drawClientes(); }
+    try { aplicar(st, doc); normalizar(); carregarCampos(); drawHistList(); drawResumo(); drawRolos(); drawClientes(); }
     finally { aplicando = false; }
   },
   aoMudar: drawNuvem,

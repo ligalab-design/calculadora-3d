@@ -551,8 +551,15 @@ test("filamentosDefinidos: linha sem peso é ignorada; sem nenhum filamento não
   assert.equal(filamentosDefinidos(comRolo, undefined), false);
 });
 
-test("verificarSituacao: fora de Orçado, sempre exige rolos cadastrados", () => {
-  for (const para of ["aprovado", "producao", "pronto", "entregue"]) {
+test("verificarSituacao: Aprovado e Em produção não exigem rolo cadastrado", () => {
+  for (const para of ["aprovado", "producao"]) {
+    assert.equal(verificarSituacao({ para, fils: semRolo, rolos: rolosC }), "", para);
+    assert.equal(verificarSituacao({ para, fils: misto, rolos: [] }), "", para);
+  }
+});
+
+test("verificarSituacao: Pronto e Entregue exigem rolos cadastrados", () => {
+  for (const para of ["pronto", "entregue"]) {
     assert.equal(verificarSituacao({ para, fils: semRolo, rolos: rolosC }), "rolo", para);
     assert.equal(verificarSituacao({ para, fils: misto, rolos: rolosC }), "rolo", para);
     assert.equal(verificarSituacao({ para, fils: comRolo, rolos: rolosC }), "", para);

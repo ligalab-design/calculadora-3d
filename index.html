@@ -109,8 +109,8 @@ tr.tot td{font-weight:700;border-bottom:0;padding-top:11px}
 .rrow{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:10px;align-items:end}
 .msg{font-size:.84rem;margin:12px 0 0;font-weight:500}
 .novo{margin:0 0 14px}.novo button{width:100%}
-.item .cliente{font-size:1.12rem;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
-.pec{font-size:.95rem;margin-top:4px;line-height:1.35}.pec b{font-weight:700}.pec span{color:var(--mut);font-size:.82rem}.pec.fora{opacity:.6}
+.item .cliente{font-weight:700;overflow-wrap:anywhere}
+.pec{font-size:.95rem;margin-top:4px;line-height:1.35}.pec b{font-weight:400}.pec span{color:var(--mut);font-size:.82rem}.pec.fora{opacity:.6}
 .modal{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom));background:rgba(20,17,14,.5)}
 .modal[hidden]{display:none}
 .modal .caixa{width:100%;max-width:440px;background:var(--card);color:var(--ink);border-radius:18px;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
@@ -303,7 +303,7 @@ footer{text-align:center;color:var(--mut);font-size:.8rem;font-style:italic;marg
     <label for="pedStatus">Situação</label>
     <select id="pedStatus"></select>
     <label class="chk"><input type="checkbox" id="pedPago"> Pago</label>
-    <p class="hint">Fora de “Orçado”, cada filamento dos itens aprovados precisa ser um rolo cadastrado. Ao sair de “Orçado”, o app pergunta quais itens foram aprovados. O pagamento é marcado à parte, a partir de “Aprovado”, e pode vir antes da produção. O filamento é descontado dos rolos uma única vez, quando o pedido passa a “Pronto” ou “Entregue”; para uma peça com defeito, use “Refazer peça” na lista de pedidos.</p>
+    <p class="hint">Para virar “Pronto” ou “Entregue”, cada filamento dos itens aprovados precisa ser um rolo cadastrado; “Aprovado” e “Em produção” não exigem. Ao sair de “Orçado”, o app pergunta quais itens foram aprovados. O pagamento é marcado à parte, a partir de “Aprovado”, e pode vir antes da produção. O filamento é descontado dos rolos uma única vez, quando o pedido passa a “Pronto” ou “Entregue”; para uma peça com defeito, use “Refazer peça” na lista de pedidos.</p>
     <p class="hint" id="editBox" hidden></p>
     <div class="acts">
       <button class="pri" id="salvar" type="button">Salvar pedido</button>

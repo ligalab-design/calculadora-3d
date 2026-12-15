@@ -104,11 +104,14 @@ export function filamentosDefinidos(fils, rolos) {
 
 /**
  * Confere se um pedido pode ficar na situação `para`. Devolve "" se pode, ou o motivo da recusa:
- * - "rolo": fora de "Orçado", todos os filamentos precisam ser rolos cadastrados;
+ * - "rolo": em "Pronto" e "Entregue" (quando o filamento é descontado), todos os filamentos
+ *   precisam ser rolos cadastrados; "Aprovado" e "Em produção" não exigem;
  * - "pago": um pedido pago não volta para "Orçado" (é preciso desmarcar o pagamento antes).
  */
 export function verificarSituacao({ para, fils, rolos, pago }) {
-  if (statusDe({ status: para }) === "orcado") return pago ? "pago" : "";
+  const s = statusDe({ status: para });
+  if (s === "orcado") return pago ? "pago" : "";
+  if (!CONSOME.includes(s)) return "";
   return filamentosDefinidos(fils, rolos) ? "" : "rolo";
 }
 

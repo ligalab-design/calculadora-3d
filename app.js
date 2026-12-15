@@ -600,7 +600,7 @@ function consumir(p) {
   return mexeu;
 }
 const AVISOS = {
-  rolo: "Fora de “Orçado”, cada filamento dos itens aprovados precisa ser um rolo cadastrado (aba Rolos).",
+  rolo: "Para virar “Pronto” ou “Entregue”, cada filamento dos itens aprovados precisa ser um rolo cadastrado (aba Rolos), porque é aí que ele é descontado.",
   pago: "Um pedido pago não volta para “Orçado”. Desmarque “Pago” antes.",
 };
 const filsDe = (itens) => itens.flatMap((i) => (i.snap && i.snap.fils) || []);
@@ -631,7 +631,7 @@ function salvarPedido(opc = {}) {
   if (!contados.length) { msg($("salvarMsg"), "Marque ao menos um item como aprovado. O pedido não foi salvo.", false); return; }
   const motivo = verificarSituacao({ para: st.pedStatus, fils: filsDe(contados), rolos: st.rolos, pago: st.pedPago === true });
   if (motivo) {
-    msg($("salvarMsg"), `${AVISOS[motivo]}${motivo === "rolo" ? " Abra o item em “Editar”, escolha o rolo em “Filamento” e salve, ou deixe a situação como “Orçado”." : ""} O pedido não foi salvo.`, false);
+    msg($("salvarMsg"), `${AVISOS[motivo]}${motivo === "rolo" ? " Abra o item em “Editar”, escolha o rolo em “Filamento” e salve, ou deixe o pedido em “Aprovado” ou “Em produção”." : ""} O pedido não foi salvo.`, false);
     render(); return;
   }
   if (st.cli === "novo") {

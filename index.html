@@ -440,6 +440,18 @@ footer{text-align:center;color:var(--mut);font-size:.8rem;font-style:italic;marg
     <p class="hint">Guarda pedidos, clientes, rolos e ajustes em um arquivo no seu Drive e junta os dados de todos os aparelhos conectados à mesma conta. O app só enxerga o arquivo que ele mesmo criou. A peça que está sendo calculada não é sincronizada.</p>
   </section>
   <section class="card">
+    <p class="h">Organizar pedidos</p>
+    <p class="hint" style="margin-bottom:12px">Junta em um pedido só os pedidos de uma mesma cliente que estão na mesma situação, com todos os itens. Os valores continuam os mesmos. Antes de juntar, o app mostra o que vai mudar.</p>
+    <button class="pri" id="jVer" type="button" style="width:100%">Juntar pedidos por cliente</button>
+    <div class="painel" id="jBox" hidden>
+      <p class="warn" style="margin:0" id="jTit"></p>
+      <div id="jList"></div>
+      <p class="hint" style="margin:10px 0 0">Se quiser, exporte um backup (mais abaixo) antes de juntar.</p>
+      <div class="acts"><button class="pri" id="jOk" type="button">Juntar</button><button id="jCancel" type="button">Cancelar</button></div>
+    </div>
+    <p class="msg" id="jMsg" hidden></p>
+  </section>
+  <section class="card">
     <p class="h">Clientes</p>
     <div id="cliList"></div>
     <div class="row" style="margin-top:14px">

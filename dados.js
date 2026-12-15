@@ -374,3 +374,52 @@ export function lerBackup(texto) {
   for (const k of ["rolos", "hist", "clientes"]) if (d[k] !== undefined && !Array.isArray(d[k])) return { ok: false, erro: "O backup está incompleto ou corrompido." };
   return { ok: true, dados: d };
 }
+
+/**
+ * Junta os pedidos de um mesmo cliente que estão na mesma situação em um pedido só.
+ * O cliente é reconhecido pelo cadastro ou pelo nome (sem diferenciar maiúsculas e acentos).
+ * Pedidos com o estoque em pontos diferentes (um já descontado, outro não) ficam separados.
+ * O pedido junto fica com o id e a data do mais recente, os itens de todos (do mais antigo ao mais
+ * recente), "pago" só se todos estavam pagos, e o mesmo valor total de antes.
+ * Devolve { grupos, hist, removidos }: grupos juntados, a nova lista e os ids que deixaram de existir.
+ */
+export function juntarPorCliente(hist, clientes = []) {
+  const cadastro = new Map((clientes || []).map((c) => [c.id, c.nome]));
+  const nomeDe = (e) => String(cadastro.get(e.cliente) || e.clienteNome || "").trim();
+  const quando = (e) => String(e.data || e.dia || "");
+  const grupos = new Map();
+  for (const e of hist || []) {
+    const chave = semAcento(nomeDe(e)).replace(/\s+/g, " ").trim();
+    if (!chave) continue; // pedido sem cliente fica como está
+    const k = `${chave}|${statusDe(e)}|${e.consumido === true}`;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(e);
+  }
+  const juntos = [], novos = new Map(), sai = new Set();
+  for (const lista of grupos.values()) {
+    if (lista.length < 2) continue;
+    const ord = [...lista].sort((a, b) => quando(a).localeCompare(quando(b)));
+    const recente = ord[ord.length - 1], comCadastro = [...ord].reverse().find((e) => e.cliente);
+    const base = {
+      id: recente.id, data: recente.data, dia: recente.dia,
+      cliente: comCadastro ? comCadastro.cliente : "", clienteNome: nomeDe(recente),
+      status: statusDe(recente), pago: ord.every((e) => pagoDe(e)), consumido: recente.consumido === true,
+      itens: ord.flatMap((e) => itensDe(e).map((i) => ({ ...i }))),
+    };
+    let pedido = montarPedido(base);
+    if (ord.some((e) => totalManualDe(e).valor > 0)) {
+      // Algum tinha total definido à mão: o pedido junto mantém a soma dos valores de cada um.
+      const total = ord.reduce((t, e) => t + valoresPedido(e).receita, 0);
+      pedido = montarPedido({ ...base, totalManual: Math.round(total * 100) / 100, totalItens: chaveItens(itensContados(pedido)) });
+    }
+    juntos.push({ nome: base.clienteNome, status: base.status, ids: ord.map((e) => e.id), pedido });
+    novos.set(recente.id, pedido);
+    ord.forEach((e) => sai.add(e.id));
+  }
+  const nova = [];
+  for (const e of hist || []) {
+    if (novos.has(e.id)) nova.push(novos.get(e.id));
+    else if (!sai.has(e.id)) nova.push(e);
+  }
+  return { grupos: juntos, hist: nova, removidos: [...sai].filter((id) => !novos.has(id)) };
+}

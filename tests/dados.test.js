@@ -2,8 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { calcular } from "../calc.js";
 import {
-  PECA_KEYS, precoKg, novoRolo, baixarEstoque, faltaEstoque, estoqueBaixo,
-  novoItem, montarPedido, textoOrcamento, montarBackup, lerBackup,
+  PECA_KEYS, precoKg, novoRolo, baixarEstoque, faltaEstoque, estoqueBaixo, novoItem, montarPedido, textoOrcamento, montarBackup, lerBackup, juntarPorCliente,
 } from "../dados.js";
 
 /** Pedido de 1 item, visto com os campos do item e do pedido juntos (como era o registro antigo). */
@@ -741,3 +740,67 @@ test("textoOrcamento: um item só continua no formato de antes", () => {
     textoOrcamento({ cliente: "Ana", peca: "Vaso", dims: "1 mm", cores: "Preto", qtd: 3, unit: 10 }),
   );
 });
+
+{ // juntarPorCliente
+  const item = (id, nome, preco = 30, extra = {}) => ({ id, nome, qtd: 1, vendidas: 1, peso: 50, horas: 1, un: 10, total: 10, taxa: 0, preco, aprovado: true, refeitas: 0, custoExtra: 0, snap: {}, ...extra });
+  const ped = (id, data, extra = {}) => montarPedido({ id, data, status: "entregue", consumido: true, clienteNome: "Glaucia Cime", itens: [item(`${id}-1`, `Peça ${id}`)], ...extra });
+
+  test("juntarPorCliente: junta os pedidos da mesma cliente na mesma situação, com a data e o id do mais recente", () => {
+    const hist = [ped("c", "2026-12-03T10:00:00Z"), ped("a", "2026-12-01T10:00:00Z"), ped("b", "2026-12-02T10:00:00Z", { clienteNome: "glaucia  cime" })];
+    const r = juntarPorCliente(hist, []);
+    assert.equal(r.grupos.length, 1);
+    assert.equal(r.hist.length, 1);
+    const p = r.hist[0];
+    assert.equal(p.id, "c");
+    assert.equal(p.data, "2026-12-03T10:00:00Z");
+    assert.deepEqual(p.itens.map((i) => i.id), ["a-1", "b-1", "c-1"]); // do mais antigo ao mais recente
+    assert.deepEqual(r.removidos.sort(), ["a", "b"]);
+    assert.equal(valoresPedido(p).receita, 90);
+  });
+
+  test("juntarPorCliente: mantém separadas situações diferentes e pedidos sem cliente", () => {
+    const hist = [ped("a", "2026-12-01"), ped("b", "2026-12-02", { status: "orcado", consumido: false }), ped("s1", "2026-12-01", { clienteNome: "" }), ped("s2", "2026-12-02", { clienteNome: "" })];
+    const r = juntarPorCliente(hist, []);
+    assert.equal(r.grupos.length, 0);
+    assert.equal(r.hist.length, 4);
+  });
+
+  test("juntarPorCliente: reconhece a cliente pelo cadastro e junta com pedidos que só têm o nome", () => {
+    const hist = [ped("a", "2026-12-01", { cliente: "k1", clienteNome: "Nome antigo" }), ped("b", "2026-12-02", { clienteNome: "Glaucia Cime" })];
+    const r = juntarPorCliente(hist, [{ id: "k1", nome: "Glaucia Cime" }]);
+    assert.equal(r.hist.length, 1);
+    assert.equal(r.hist[0].cliente, "k1");
+  });
+
+  test("juntarPorCliente: fica a receber se algum não estava pago", () => {
+    const r = juntarPorCliente([ped("a", "2026-12-01", { pago: true }), ped("b", "2026-12-02", { pago: false })], []);
+    assert.equal(r.hist[0].pago, false);
+    const r2 = juntarPorCliente([ped("a", "2026-12-01", { pago: true }), ped("b", "2026-12-02", { pago: true })], []);
+    assert.equal(r2.hist[0].pago, true);
+  });
+
+  test("juntarPorCliente: não junta pedidos com o estoque em pontos diferentes", () => {
+    const r = juntarPorCliente([ped("a", "2026-12-01"), ped("b", "2026-12-02", { consumido: false })], []);
+    assert.equal(r.grupos.length, 0);
+  });
+
+  test("juntarPorCliente: mantém o valor total e o lucro quando algum tinha total à mão", () => {
+    const a0 = ped("a", "2026-12-01");
+    const a = montarPedido({ ...a0, totalManual: 50, totalItens: chaveItens(itensContados(a0)) });
+    const b = ped("b", "2026-12-02");
+    const antes = valoresPedido(a).receita + valoresPedido(b).receita, lucro = valoresPedido(a).lucro + valoresPedido(b).lucro;
+    const p = juntarPorCliente([a, b], []).hist[0];
+    assert.equal(valoresPedido(p).receita, antes);
+    assert.ok(Math.abs(valoresPedido(p).lucro - lucro) < 1e-9);
+    assert.equal(valoresPedido(p).totalInvalido, false);
+  });
+
+  test("juntarPorCliente: guarda os itens não aprovados de pedidos já aprovados", () => {
+    const a = montarPedido({ id: "a", data: "2026-12-01", status: "aprovado", clienteNome: "Ana", itens: [item("a-1", "X"), item("a-2", "Y", 30, { aprovado: false })] });
+    const b = montarPedido({ id: "b", data: "2026-12-02", status: "aprovado", clienteNome: "Ana", itens: [item("b-1", "Z")] });
+    const p = juntarPorCliente([a, b], []).hist[0];
+    assert.equal(p.itens.length, 3);
+    assert.equal(p.itens[1].aprovado, false);
+    assert.equal(valoresPedido(p).receita, 60);
+  });
+}

@@ -3,7 +3,7 @@ import { num, calcular, tabelaQuantidade, precoLote } from "./calc.js";
 import {
   PECA_KEYS, STATUS, CONSOME, statusDe, pagoDe, vendido, atualizarPedido, consumirEstoque, verificarSituacao, reimprimir,
   novoItem, montarPedido, itensDe, itensContados, chaveItens, totalManualDe, precoKg, novoRolo, editarRolo, duplicarRolo, faltaEstoque, estoqueBaixo, novoCliente, atualizarPeca,
-  valoresPedido, filtrarHistorico, resumoVendas, textoOrcamento, montarBackup, lerBackup,
+  valoresPedido, juntarPorCliente, filtrarHistorico, resumoVendas, textoOrcamento, montarBackup, lerBackup,
 } from "./dados.js";
 import { lerGcode, ler3mf, coresUsadas, textoDimensoes } from "./importar.js";
 import { CFG_KEYS, documento, aplicar } from "./sync.js";
@@ -919,6 +919,36 @@ $("cAdd").onclick = () => {
   save(); drawClientes(); drawCliSel();
   aviso($("cAdd"), "Cadastrado ✓");
 };
+// ---------- Juntar pedidos da mesma cliente ----------
+const rotuloStatus = (s) => (STATUS.find(([v]) => v === s) || ["", s])[1];
+$("jVer").onclick = () => {
+  $("jMsg").hidden = true;
+  const { grupos } = juntarPorCliente(st.hist, st.clientes);
+  if (!grupos.length) { $("jBox").hidden = true; msg($("jMsg"), "Nenhum pedido para juntar: cada cliente já tem um pedido só em cada situação."); return; }
+  const pedidos = grupos.reduce((t, g) => t + g.ids.length, 0);
+  $("jTit").textContent = `${pedidos} pedidos vão virar ${grupos.length}:`;
+  $("jList").innerHTML = grupos.map((g) => `<div class="sub" style="margin-top:6px"><b style="color:var(--ink)">${esc(g.nome)}</b> · ${esc(rotuloStatus(g.status))}: ${g.ids.length} pedidos → 1 com ${g.pedido.itens.length} itens · ${brl(valoresPedido(g.pedido).receita)}</div>`).join("");
+  $("jBox").hidden = false;
+};
+$("jCancel").onclick = () => { $("jBox").hidden = true; };
+$("jOk").onclick = () => {
+  const res = juntarPorCliente(st.hist, st.clientes);
+  const naTela = st.editando && res.grupos.some((g) => g.ids.includes(st.editando));
+  if (naTela && temAlteracao()) {
+    $("jBox").hidden = true;
+    msg($("jMsg"), "Um desses pedidos está aberto na aba Calcular com alterações não salvas. Salve ou descarte as alterações e tente de novo.", false);
+    return;
+  }
+  res.grupos.forEach((g) => toca(g.pedido));
+  res.removidos.forEach(apaga); // a sincronização apaga os antigos nos outros aparelhos
+  st.hist = res.hist;
+  if (naTela) limparPeca(); // o pedido aberto mudou: a tela começa um pedido novo
+  save(); render();
+  const antes = res.grupos.reduce((t, g) => t + g.ids.length, 0);
+  $("jBox").hidden = true;
+  msg($("jMsg"), `Pronto ✓ ${antes} pedidos viraram ${res.grupos.length}.`);
+};
+
 function drawClientes() {
   $("cliList").innerHTML = st.clientes.length ? st.clientes.map((c) => {
     const peds = st.hist.filter((h) => h.cliente === c.id), tot = peds.reduce((t, e) => t + valoresPedido(e).receita, 0);

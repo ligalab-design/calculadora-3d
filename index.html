@@ -109,6 +109,13 @@ tr.tot td{font-weight:700;border-bottom:0;padding-top:11px}
 .rrow{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:10px;align-items:end}
 .msg{font-size:.84rem;margin:12px 0 0;font-weight:500}
 .novo{margin:0 0 14px}.novo button{width:100%}
+.item .cliente{font-size:1.12rem;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
+.pec{font-size:.95rem;margin-top:4px;line-height:1.35}.pec b{font-weight:700}.pec span{color:var(--mut);font-size:.82rem}.pec.fora{opacity:.6}
+.modal{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom));background:rgba(20,17,14,.5)}
+.modal[hidden]{display:none}
+.modal .caixa{width:100%;max-width:440px;background:var(--card);color:var(--ink);border-radius:18px;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.modal .caixa p{margin:0 0 4px}.modal .acts{flex-direction:column}.modal .acts button{width:100%}
+@media (min-width:600px){.modal{align-items:center}}
 .abas{display:flex;gap:6px;overflow-x:auto;margin:12px -4px 0;padding:2px 4px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.abas::-webkit-scrollbar{display:none}
 .abas button{flex:none;min-height:38px;padding:0 14px;border-radius:99px;font-size:.82rem;font-weight:600;color:var(--mut);white-space:nowrap}
 .abas button[aria-selected="true"]{background:var(--hero);color:var(--hero-ink);border-color:var(--hero)}
@@ -461,6 +468,18 @@ footer{text-align:center;color:var(--mut);font-size:.8rem;font-style:italic;marg
   </section>
 </div>
 
+<div class="modal" id="sairBox" role="dialog" aria-modal="true" aria-labelledby="sairTit" hidden>
+  <div class="caixa">
+    <p class="h" id="sairTit" style="margin-bottom:8px">Alterações não salvas</p>
+    <p id="sairTxt"></p>
+    <p class="hint" style="margin:0">Deseja salvar o pedido antes de sair?</p>
+    <div class="acts">
+      <button class="pri" id="sairSalvar" type="button">Salvar pedido</button>
+      <button id="sairDescartar" type="button">Descartar alterações</button>
+      <button id="sairVoltar" type="button">Continuar editando</button>
+    </div>
+  </div>
+</div>
 <footer>Uma ideia começa aqui. · <a href="privacidade.html" style="color:inherit">Privacidade</a> · <span id="versao" style="font-style:normal"></span></footer>
 </main>
 <script type="module" src="app.js"></script>

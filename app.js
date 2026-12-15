@@ -118,8 +118,10 @@ async function copiar(txt, btn) {
 const msg = (el, txt, ok = true) => { el.hidden = false; el.textContent = txt; el.style.color = ok ? "" : "var(--warn)"; };
 
 // ---------- Abas ----------
+let vista = ""; // aba aberta agora
 function mostrar(tab) {
   if (!TABS.includes(tab)) tab = "calcular";
+  vista = tab;
   document.querySelectorAll("[data-view]").forEach((v) => { v.hidden = v.dataset.view !== tab; });
   document.querySelectorAll("nav [data-tab]").forEach((b) => { if (b.dataset.tab === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   if (tab === "historico") drawHist();
@@ -127,13 +129,28 @@ function mostrar(tab) {
   if (tab === "filamentos") drawRolos();
   if (tab === "dados") drawClientes();
 }
+function irPara(tab) {
+  mostrar(tab);
+  if (location.hash.slice(1) !== tab) location.hash = tab;
+  window.scrollTo(0, 0);
+}
+// Sair da aba Calcular com alterações não salvas no pedido: pergunta antes (salvar, descartar ou continuar).
+const saindoDaCalc = (tab) => vista === "calcular" && tab !== "calcular";
 document.querySelector("nav").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tab]"); if (!b) return;
-  mostrar(b.dataset.tab);
-  if (location.hash.slice(1) !== b.dataset.tab) location.hash = b.dataset.tab;
-  window.scrollTo(0, 0);
+  const tab = b.dataset.tab;
+  if (saindoDaCalc(tab)) return perguntarSaida(() => irPara(tab));
+  irPara(tab);
 });
-window.addEventListener("hashchange", () => mostrar(location.hash.slice(1)));
+window.addEventListener("hashchange", () => {
+  const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "calcular";
+  if (tab === vista) return;
+  if (saindoDaCalc(tab) && temAlteracao()) { // ex.: botão Voltar do navegador
+    history.replaceState(null, "", "#calcular");
+    return perguntarSaida(() => irPara(tab));
+  }
+  mostrar(tab);
+});
 
 // ---------- Calcular: filamentos da peça ----------
 function drawFils() {
@@ -372,15 +389,35 @@ const fotoPeca = () => JSON.stringify([CAMPOS_PECA.map((k) => st[k] ?? ""), st.c
 const marcarSalvo = () => { st.base = fotoPeca(); save(); };
 const temAlteracao = () => st.base !== fotoPeca();
 
-/** Novo pedido a partir de qualquer botão: se há alterações não salvas, pede confirmação. */
-function pedirNovoPedido(btn, depois) {
-  const fazer = () => { limparPeca(); if (depois) depois(); };
-  if (!temAlteracao()) return fazer();
-  confirma(btn, () => { delete btn.dataset.c; btn.textContent = btn.dataset.rot || "Novo pedido"; fazer(); }, "Descartar alterações?");
+// ---------- Aviso antes de perder o pedido da tela ----------
+// Aparece ao sair da aba Calcular, começar um novo pedido ou abrir outro com alterações não salvas.
+let aoSair = null;
+function perguntarSaida(depois) {
+  if (!temAlteracao()) return depois();
+  aoSair = depois;
+  const n = st.pedItens.length;
+  $("sairTxt").textContent = n > 1 ? `Este pedido tem ${n} itens e alterações que ainda não foram salvas.`
+    : n === 1 ? "Este pedido tem alterações que ainda não foram salvas."
+    : "A peça da tela ainda não foi salva em nenhum pedido.";
+  $("sairBox").hidden = false;
 }
+function fecharSaida() { $("sairBox").hidden = true; const f = aoSair; aoSair = null; return f || (() => {}); }
+$("sairSalvar").onclick = () => {
+  const depois = fecharSaida();
+  if (vista !== "calcular") irPara("calcular");
+  salvarPedido();
+  if (!temAlteracao()) return depois();
+  // Não salvou (falta algo ou há uma pergunta, como a peça fora do pedido): fica no pedido mostrando o motivo.
+  const alvo = [$("pendBox"), $("aprovBox"), $("salvarMsg")].find((el) => !el.hidden);
+  if (alvo) alvo.scrollIntoView({ block: "center" });
+};
+$("sairDescartar").onclick = () => { const depois = fecharSaida(); limparPeca(); depois(); };
+$("sairVoltar").onclick = () => fecharSaida();
+$("sairBox").addEventListener("click", (e) => { if (e.target === $("sairBox")) fecharSaida(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("sairBox").hidden) fecharSaida(); });
+
 ["reset", "novoTopo", "novoPedidos"].forEach((id) => {
-  const b = $(id); b.dataset.rot = b.textContent;
-  b.onclick = () => pedirNovoPedido(b, id === "novoPedidos" ? () => { mostrar("calcular"); location.hash = "calcular"; window.scrollTo(0, 0); } : () => window.scrollTo(0, 0));
+  $(id).onclick = () => perguntarSaida(() => { limparPeca(); if (id === "novoPedidos") irPara("calcular"); else window.scrollTo(0, 0); });
 });
 
 /** Limpa só a peça da tela (para calcular a próxima), aplicando os padrões; o pedido continua. */
@@ -657,10 +694,11 @@ function drawHistList() {
   $("histSoma").textContent = st.hist.length ? `${lista.length} pedido(s) · ${brl(soma)}${receber ? " a receber" : " no total"}` : "";
   $("histList").innerHTML = lista.length ? lista.map((e) => {
     const v = valoresPedido(e), itens = itensDe(e), orcado = statusDe(e) === "orcado";
-    const titulo = itens.length === 1 ? itens[0].nome : `${itens.length} itens`;
+    // Em destaque, o nome da cliente; sem cliente, o nome da peça (ou "N itens").
+    const titulo = e.clienteNome || (itens.length === 1 ? itens[0].nome : `${itens.length} itens`);
     const linhasItens = itens.map((i) => {
       const fora = !orcado && i.aprovado === false;
-      return `<div class="sub" style="${fora ? "opacity:.6;" : ""}margin-top:2px">• ${esc(i.nome)} — ${num(i.vendidas) || 1} un × ${brl(num(i.preco))}${fora ? " · não aprovado" : ""}${num(i.refeitas) ? ` · ${Math.round(num(i.refeitas))} refeita(s)${num(i.custoExtra) ? ` (−${brl(num(i.custoExtra))} no lucro)` : ""}` : ""}</div>`;
+      return `<div class="pec${fora ? " fora" : ""}"><b>${esc(i.nome)}</b> <span>· ${num(i.vendidas) || 1} un × ${brl(num(i.preco))}${fora ? " · não aprovado" : ""}${num(i.refeitas) ? ` · ${Math.round(num(i.refeitas))} refeita(s)${num(i.custoExtra) ? ` (−${brl(num(i.custoExtra))} no lucro)` : ""}` : ""}</span></div>`;
     }).join("");
     const refazer = e.id === refazendo ? `<div class="painel">
       ${itens.length > 1 ? `<label>Item refeito</label><select data-ri>${opcoes(itensContados(e).map((i) => [i.id, i.nome]), "")}</select>` : ""}
@@ -670,9 +708,9 @@ function drawHistList() {
     const aprov = e.id === aprovando.id ? `<div class="painel"><p class="warn" style="margin:0">Quais itens foram aprovados pelo cliente?</p>${caixasAprovacao(itens, "data-lap")}
       <div class="acts"><button type="button" class="pri" data-lapok>Confirmar</button><button type="button" data-lapcancel>Cancelar</button></div></div>` : "";
     return `<div class="item">
-    <div class="ihead"><b>${esc(titulo)}</b><span>${brl(v.receita)}</span></div>
-    <div class="sub">${e.clienteNome ? esc(e.clienteNome) + " · " : ""}${diaBr(e)} · ${v.pecas} peça(s) · lucro ${brl(v.lucro)} · ${dec(v.filamento)} g de filamento</div>
+    <div class="ihead"><b class="cliente">${esc(titulo)}</b><span>${brl(v.receita)}</span></div>
     ${linhasItens}
+    <div class="sub" style="margin-top:6px">${diaBr(e)} · ${v.pecas} peça(s) · lucro ${brl(v.lucro)} · ${dec(v.filamento)} g de filamento</div>
     ${v.manual ? `<div class="sub">Total definido à mão (soma dos itens: ${brl(v.soma)})</div>` : ""}
     ${v.totalInvalido ? `<p class="warn" style="margin:6px 0 0">O total definido à mão não vale mais, porque os itens aprovados mudaram; usando a soma. Edite o pedido para definir de novo.</p>` : ""}
     ${e.id === bloqueado.id ? `<p class="warn" style="margin:6px 0 0">${AVISOS[bloqueado.motivo]}${bloqueado.motivo === "rolo" ? " Toque em “Editar”, escolha os rolos e salve." : ""}</p>` : ""}
@@ -780,9 +818,10 @@ $("histList").addEventListener("click", (e) => {
       }
       normalizar(); carregarCampos(); marcarSalvo(); mostrar("calcular"); location.hash = "calcular"; window.scrollTo(0, 0);
     };
-    // Abrir outro pedido por cima de um com alterações não salvas: confirma antes.
-    if (temAlteracao() && st.editando !== it.id) return confirma(a, abrir, "Descartar alterações?");
-    return abrir();
+    // O mesmo pedido já está na tela com alterações: volta para ele sem perder nada.
+    if (temAlteracao() && st.editando === it.id) return irPara("calcular");
+    // Abrir outro pedido por cima de um com alterações não salvas: pergunta antes.
+    return perguntarSaida(abrir);
   }
   if (x) confirma(x, () => { st.hist = st.hist.filter((h) => h.id !== x.dataset.excluir); apaga(x.dataset.excluir); normalizar(); render(); drawHistList(); });
 });

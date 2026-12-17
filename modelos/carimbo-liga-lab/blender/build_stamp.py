@@ -18,17 +18,15 @@ RC = 10.0                   # raio dos cantos vistos de cima
 # matriz (TPU)
 RELIEF = 2.0                # altura do desenho
 DIE_T = 3.0                 # espessura do dorso da matriz
-DIE_L, DIE_P = 146.0, 86.0  # dorso (entra no rebaixo da placa)
+DIE_L, DIE_P = 146.0, 86.0  # dorso (entra no rebaixo do corpo)
 LIP = 0.6                   # aba de retencao do rebaixo (por lado)
 LIP_H = 0.6                 # altura da aba
-# placa de fixacao
-PLATE_T = 8.5
+# rebaixo da matriz no fundo do corpo
 POCKET = 2.5                # profundidade do rebaixo
 # empilhamento em Z
 Z_DIE0 = 0.0
 Z_BACK0 = RELIEF                         # 2.0  dorso da matriz
-Z_PLATE0 = Z_BACK0 + DIE_T - POCKET      # 2.5  fundo da placa
-Z_PLATE1 = Z_PLATE0 + PLATE_T            # 11.0 topo da placa
+Z_PLATE0 = Z_BACK0 + DIE_T - POCKET      # 2.5  fundo do corpo
 Z_BODY1 = 50.0                           # topo do corpo (altura da base = 50)
 FILLET_TOP = 10.0
 COLLAR_R, COLLAR_H = 20.0, 3.0           # anel no topo do corpo
@@ -36,11 +34,6 @@ PEG_R, PEG_FLAT, PEG_H = 9.0, 6.0, 12.0  # pino em "D" que recebe o pegador
 SOCK_GAP = 0.15
 Z_TOTAL = 95.0                           # altura total
 KNOB_RELIEF = 1.2
-# pinos-guia corpo/placa
-DOWEL_D, DOWEL_L = 6.0, 14.0
-DOWEL_POS = [(sx * 62, sy * 32) for sx in (-1, 1) for sy in (-1, 1)]
-HOLE_BODY, HOLE_BODY_DEPTH = 6.1, 10.0   # justo (pode colar)
-HOLE_PLATE, HOLE_PLATE_DEPTH = 6.3, 4.5  # removivel
 
 # ---------------- utilidades ----------------
 def rrect(w, h, r, cx=0.0, cy=0.0, seg=12):
@@ -105,7 +98,7 @@ def d_shape(r, flat, seg=64):
     a_lim = math.acos(flat / r)
     for k in range(seg + 1):
         a = a_lim + (2 * math.pi - 2 * a_lim) * k / seg
-        pts.append((r * math.cos(a), r * math.sin(a)))
+        pts.append((-r * math.sin(a), r * math.cos(a)))  # lado reto voltado para +Y (traseira)
     return pts
 
 def circle(r, cx=0, cy=0, seg=40):
@@ -207,36 +200,22 @@ boolean(die, t, "UNION")
 bpy.data.objects.remove(die_union, do_unlink=True)
 print("ARTE logo %.1f x %.1f  texto %.1f x %.1f (mm)" % (logo_w, logo_h, art_w, txt_h))
 
-# ================= 2) PLACA DE FIXACAO =================
-plate = mesh_obj("Placa_fixacao", [lambda bm: rounded_slab(bm, L, P, RC, Z_PLATE0, Z_PLATE1, r_bot=1.0, r_top=1.0)])
+# ================= 2) CORPO (peca unica creme) =================
+# base + rebaixo inferior p/ matriz TPU + anel + pino em "D" para o pegador
+body = mesh_obj("Corpo", [lambda bm: rounded_slab(bm, L, P, RC, Z_PLATE0, Z_BODY1, r_bot=1.0, r_top=FILLET_TOP)])
 def pocket(bm):
     add_prism(bm, rrect(DIE_L - 2*LIP, DIE_P - 2*LIP, RC - 2 - LIP), Z_PLATE0 - 1, Z_PLATE0 + LIP_H)
     add_prism(bm, rrect(DIE_L + 0.1, DIE_P + 0.1, RC - 2), Z_PLATE0 + LIP_H, Z_PLATE0 + POCKET)
-pk = mesh_obj("pocket", [pocket]); boolean(plate, pk, "DIFFERENCE")
+boolean(body, mesh_obj("pocket", [pocket]), "DIFFERENCE")
 # entalhes para tirar a matriz com a unha (nas pontas)
 notch = mesh_obj("notch", [lambda bm: [add_prism(bm, rrect(12, 4, 1.5, sx * (L/2 - 2.6), 0), Z_PLATE0 - 1, Z_PLATE0 + POCKET) for sx in (-1, 1)]])
-boolean(plate, notch, "DIFFERENCE")
-holes_p = mesh_obj("hp", [lambda bm: [add_prism(bm, circle(HOLE_PLATE/2, x, y), Z_PLATE1 - HOLE_PLATE_DEPTH, Z_PLATE1 + 1) for x, y in DOWEL_POS]])
-boolean(plate, holes_p, "DIFFERENCE")
-
-# ================= 3) CORPO =================
-body = mesh_obj("Corpo", [lambda bm: rounded_slab(bm, L, P, RC, Z_PLATE1, Z_BODY1, r_bot=1.0, r_top=FILLET_TOP)])
+boolean(body, notch, "DIFFERENCE")
 cp = mesh_obj("collar", [lambda bm: revolve(bm, [(COLLAR_R, Z_BODY1 - 2), (COLLAR_R, Z_BODY1 + COLLAR_H - 1.2), (COLLAR_R - 0.35, Z_BODY1 + COLLAR_H - 0.35), (COLLAR_R - 1.2, Z_BODY1 + COLLAR_H), (0.01, Z_BODY1 + COLLAR_H)])])
 boolean(body, cp, "UNION")
 peg = mesh_obj("peg", [lambda bm: add_rings(bm, [[(x, y, Z_BODY1 + COLLAR_H - 0.5) for x, y in d_shape(PEG_R, PEG_FLAT)],
                                                   [(x, y, Z_BODY1 + COLLAR_H + PEG_H - 0.8) for x, y in d_shape(PEG_R, PEG_FLAT)],
                                                   [(x * (PEG_R - 0.8) / PEG_R, y * (PEG_R - 0.8) / PEG_R, Z_BODY1 + COLLAR_H + PEG_H) for x, y in d_shape(PEG_R, PEG_FLAT)]])])
 boolean(body, peg, "UNION")
-holes_b = mesh_obj("hb", [lambda bm: [add_prism(bm, circle(HOLE_BODY/2, x, y), Z_PLATE1 - 1, Z_PLATE1 + HOLE_BODY_DEPTH) for x, y in DOWEL_POS]])
-boolean(body, holes_b, "DIFFERENCE")
-
-# relevo frontal (peca separada p/ multicor): monograma + LIGA LAB.
-FR_Y, FR_T = -P / 2, 0.8
-fz_logo, fh_logo = 33.5, 12.0
-ft = text_obj("fr_txt", "LIGA LAB.", 10, spacing=1.12)
-ft, _ = place_text(ft, target_w=62, height=FR_T, loc=(0, FR_Y - FR_T / 2 + 0.001, 20.5), front=True)
-fr_logo = mesh_obj("Corpo_logo", [lambda bm: [add_rings(bm, [[(x, FR_Y + 0.001, z) for x, z in p], [(x, FR_Y - FR_T, z) for x, z in p]]) for p in logo_polys(fh_logo / LOGO["aspect"], 0, fz_logo)]])
-boolean(fr_logo, ft, "UNION")
 
 # ================= 4) PEGADOR =================
 Z_K0 = Z_BODY1 + COLLAR_H
@@ -247,20 +226,10 @@ prof = [(r, Z_K0 + z * KH / 42) for r, z in prof]
 knob = mesh_obj("Pegador", [lambda bm: revolve(bm, prof, 128)])
 sock = mesh_obj("sock", [lambda bm: add_prism(bm, [(x, y) for x, y in d_shape(PEG_R + SOCK_GAP, PEG_FLAT + SOCK_GAP)], Z_K0 - 1, Z_K0 + PEG_H + 0.5)])
 boolean(knob, sock, "DIFFERENCE")
-ribs = mesh_obj("ribs", [lambda bm: [add_prism(bm, circle(0.45, (PEG_R + SOCK_GAP + 0.2) * math.cos(math.radians(a)), (PEG_R + SOCK_GAP + 0.2) * math.sin(math.radians(a)), 16), Z_K0 + 1.0, Z_K0 + PEG_H) for a in (100, 180, 260)]])
+ribs = mesh_obj("ribs", [lambda bm: [add_prism(bm, circle(0.45, (PEG_R + SOCK_GAP + 0.2) * math.cos(math.radians(a)), (PEG_R + SOCK_GAP + 0.2) * math.sin(math.radians(a)), 16), Z_K0 + 1.0, Z_K0 + PEG_H) for a in (190, 270, 350)]])
 boolean(knob, ribs, "UNION")
 klogo = mesh_obj("klogo", [lambda bm: [add_prism(bm, p, Z_K0 + KH - 0.6, Z_TOTAL) for p in logo_polys(24, 0, 0)]])
 boolean(knob, klogo, "UNION")
-
-# ================= 5) PINO-GUIA =================
-def dowel(bm, x=0, y=0, z=0):
-    r = DOWEL_D / 2
-    rings = []
-    for zz, rr in ((0, r - 0.5), (0.5, r), (DOWEL_L - 0.5, r), (DOWEL_L, r - 0.5)):
-        rings.append([(x + px, y + py, z + zz) for px, py in circle(rr, seg=32)])
-    add_rings(bm, rings)
-dowels = mesh_obj("Pinos_guia", [lambda bm: [dowel(bm, x, y, Z_PLATE1 - HOLE_PLATE_DEPTH + 0.3) for x, y in DOWEL_POS]])
-dowel1 = mesh_obj("Pino_guia_1x", [lambda bm: dowel(bm)])
 
 # ---------------- materiais ----------------
 def mat(name, rgb, rough=0.5):
@@ -270,7 +239,7 @@ def mat(name, rgb, rough=0.5):
     return m
 cream = mat("Creme (PLA/PETG)", (0.86, 0.76, 0.64)); pink = mat("Rosa", (0.75, 0.30, 0.28), 0.55)
 tpu = mat("Rosa TPU", (0.72, 0.27, 0.26), 0.8); wood = mat("Pino", (0.80, 0.72, 0.62))
-for o, m in ((body, cream), (plate, cream), (die, tpu), (knob, pink), (fr_logo, pink), (dowels, wood), (dowel1, wood)):
+for o, m in ((body, cream), (die, tpu), (knob, pink)):
     o.data.materials.append(m)
 
 # ---------------- exportar ----------------
@@ -284,13 +253,9 @@ def export(ob, fname, rot=None):
     bpy.data.objects.remove(tmp, do_unlink=True)
 flip = Matrix.Rotation(math.radians(180), 4, "X")
 export(knob, "1_pegador.stl")
-export(body, "2_corpo.stl")
-export(fr_logo, "2_corpo_logo_relevo.stl")
-export(plate, "3_placa_fixacao.stl", rot=flip)     # imprimir com o rebaixo para cima
-export(die, "4_matriz_TPU.stl", rot=flip)           # imprimir com o desenho para cima
-export(dowel1, "5_pino_guia_x4.stl")
-bpy.data.objects.remove(dowel1, do_unlink=True)
-for o in (knob, body, fr_logo, plate, die, dowels):
+export(body, "2_corpo.stl", rot=Matrix.Rotation(math.radians(-90), 4, "X"))  # deitado na traseira: sem suporte
+export(die, "3_matriz_TPU.stl", rot=flip)          # imprimir com o desenho para cima
+for o in (knob, body, die):
     b0, b1 = bounds(o); print("DIM", o.name, [round(v, 2) for v in (b1 - b0)], "z", round(b0.z, 2), round(b1.z, 2))
 
 # ---------------- render ----------------
@@ -312,14 +277,14 @@ if RENDER:
     sc.render.resolution_x, sc.render.resolution_y = 1200, 1000
     sc.render.filepath = os.path.join(OUT, "preview_montado.png"); bpy.ops.render.render(write_still=True)
     # vista explodida
-    off = {knob: 55, body: 25, fr_logo: 25, dowels: 0, plate: -20, die: -50}
+    off = {knob: 50, body: 15, die: -35}
     for o, dz in off.items(): o.location.z = dz
     aim((-330, -430, 230), (0, 0, 25))
     sc.render.resolution_x, sc.render.resolution_y = 1100, 1200
     sc.render.filepath = os.path.join(OUT, "preview_explodido.png"); bpy.ops.render.render(write_still=True)
     # face da matriz (de baixo)
     for o in off: o.location.z = 0
-    for o in (knob, body, fr_logo, dowels, plate): o.hide_render = True
+    for o in (knob, body): o.hide_render = True
     aim((0, -30, -300), (0, 0, 0)); cam.rotation_euler.rotate_axis("Z", math.pi)
     sc.render.resolution_x, sc.render.resolution_y = 1200, 800
     sc.render.filepath = os.path.join(OUT, "preview_matriz.png"); bpy.ops.render.render(write_still=True)

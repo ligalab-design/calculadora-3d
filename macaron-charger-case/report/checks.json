@@ -1,0 +1,307 @@
+{
+  "params": {
+    "ch_H": 54.7,
+    "ch_W": 49.3,
+    "ch_T": 28.0,
+    "ch_r": 3.0,
+    "boss_W": 34.0,
+    "boss_T": 20.0,
+    "boss_r": 6.0,
+    "boss_h": 6.0,
+    "pin_d": 4.8,
+    "pin_L": 19.0,
+    "pin_sp": 19.0,
+    "usb_port_w": 13.0,
+    "usb_port_h": 5.5,
+    "fit": 0.3,
+    "wall": 1.2,
+    "sleeve_H": 54.7,
+    "sleeve_ro": 8.0,
+    "lip_w": 2.0,
+    "lip_h": 1.2,
+    "bump_r": 1.0,
+    "bump_h": 0.6,
+    "cable_d": 4.0,
+    "cable_len": 1000.0,
+    "pitch": 4.5,
+    "cable_gap": 0.05,
+    "tail_h": 8.0,
+    "tail_drop": 7.95,
+    "band_h": 3.0,
+    "band_t": 1.6,
+    "flange_reach": 5.5,
+    "zone_z0": 6.0,
+    "zone_len": 35.0,
+    "usba": [
+      16.0,
+      8.0,
+      25.0,
+      12.0
+    ],
+    "usbc": [
+      12.0,
+      6.5,
+      22.0,
+      8.0
+    ],
+    "clip_t": 1.6,
+    "lip_over": 1.0,
+    "shell_wall": 2.0,
+    "clear_min": 1.0,
+    "g": 5.0,
+    "ring_wall": 2.0,
+    "spig_t": 1.6,
+    "spig_depth": 3.0,
+    "bead": 0.6,
+    "oval_min": 0.85,
+    "tex_amp": 0.22,
+    "ruffle": 0.8,
+    "n_theta": 192,
+    "monogram": true
+  },
+  "derived": {
+    "Wi": 49.9,
+    "Ti": 28.6,
+    "Wo": 52.3,
+    "To": 31.0,
+    "ri": 3.3,
+    "ro": 8.0,
+    "zone_z1": 41.0,
+    "coff": 2.05
+  },
+  "mesh": {
+    "P01_Capinha": {
+      "non_manifold_edges": 0,
+      "boundary_edges": 0,
+      "duplicate_verts": 0,
+      "volume_mm3": 8520.8,
+      "normals_outward": true,
+      "verts": 662
+    },
+    "P02_Guia_inferior_com_docas": {
+      "non_manifold_edges": 0,
+      "boundary_edges": 0,
+      "duplicate_verts": 0,
+      "volume_mm3": 6771.6,
+      "normals_outward": true,
+      "verts": 866
+    },
+    "P03_Guia_superior": {
+      "non_manifold_edges": 0,
+      "boundary_edges": 0,
+      "duplicate_verts": 0,
+      "volume_mm3": 3352.9,
+      "normals_outward": true,
+      "verts": 700
+    },
+    "P04_Anel_recheio": {
+      "non_manifold_edges": 0,
+      "boundary_edges": 0,
+      "duplicate_verts": 0,
+      "volume_mm3": 7847.9,
+      "normals_outward": true,
+      "verts": 4416
+    },
+    "P05_Casquinha_superior": {
+      "non_manifold_edges": 0,
+      "boundary_edges": 0,
+      "duplicate_verts": 0,
+      "volume_mm3": 38538.0,
+      "normals_outward": true,
+      "verts": 25822
+    },
+    "P06_Casquinha_inferior": {
+      "non_manifold_edges": 0,
+      "boundary_edges": 0,
+      "duplicate_verts": 0,
+      "volume_mm3": 38551.1,
+      "normals_outward": true,
+      "verts": 25166
+    }
+  },
+  "interference_face_pairs": {
+    "P01_Capinha x P02_Guia_inferior_com_docas": 0,
+    "P01_Capinha x P03_Guia_superior": 0,
+    "P01_Capinha x P04_Anel_recheio": 0,
+    "P01_Capinha x P05_Casquinha_superior": 0,
+    "P01_Capinha x P06_Casquinha_inferior": 0,
+    "P01_Capinha x REF_Carregador_Xiaomi67W": 0,
+    "P01_Capinha x REF_Plugue_extensao_e_pinos": 0,
+    "P01_Capinha x REF_Cabo_USB_A_C": 0,
+    "P01_Capinha x REF_Conector_USB_A": 0,
+    "P01_Capinha x REF_Conector_USB_C": 0,
+    "P02_Guia_inferior_com_docas x P03_Guia_superior": 0,
+    "P02_Guia_inferior_com_docas x P04_Anel_recheio": 0,
+    "P02_Guia_inferior_com_docas x P05_Casquinha_superior": 0,
+    "P02_Guia_inferior_com_docas x P06_Casquinha_inferior": 0,
+    "P02_Guia_inferior_com_docas x REF_Carregador_Xiaomi67W": 0,
+    "P02_Guia_inferior_com_docas x REF_Plugue_extensao_e_pinos": 0,
+    "P02_Guia_inferior_com_docas x REF_Cabo_USB_A_C": 0,
+    "P02_Guia_inferior_com_docas x REF_Conector_USB_A": 0,
+    "P02_Guia_inferior_com_docas x REF_Conector_USB_C": 0,
+    "P03_Guia_superior x P04_Anel_recheio": 0,
+    "P03_Guia_superior x P05_Casquinha_superior": 0,
+    "P03_Guia_superior x P06_Casquinha_inferior": 0,
+    "P03_Guia_superior x REF_Carregador_Xiaomi67W": 0,
+    "P03_Guia_superior x REF_Plugue_extensao_e_pinos": 0,
+    "P03_Guia_superior x REF_Cabo_USB_A_C": 0,
+    "P03_Guia_superior x REF_Conector_USB_A": 0,
+    "P03_Guia_superior x REF_Conector_USB_C": 0,
+    "P04_Anel_recheio x P05_Casquinha_superior": 0,
+    "P04_Anel_recheio x P06_Casquinha_inferior": 0,
+    "P04_Anel_recheio x REF_Carregador_Xiaomi67W": 0,
+    "P04_Anel_recheio x REF_Plugue_extensao_e_pinos": 0,
+    "P04_Anel_recheio x REF_Cabo_USB_A_C": 0,
+    "P04_Anel_recheio x REF_Conector_USB_A": 0,
+    "P04_Anel_recheio x REF_Conector_USB_C": 0,
+    "P05_Casquinha_superior x P06_Casquinha_inferior": 0,
+    "P05_Casquinha_superior x REF_Carregador_Xiaomi67W": 0,
+    "P05_Casquinha_superior x REF_Plugue_extensao_e_pinos": 0,
+    "P05_Casquinha_superior x REF_Cabo_USB_A_C": 0,
+    "P05_Casquinha_superior x REF_Conector_USB_A": 0,
+    "P05_Casquinha_superior x REF_Conector_USB_C": 0,
+    "P06_Casquinha_inferior x REF_Carregador_Xiaomi67W": 0,
+    "P06_Casquinha_inferior x REF_Plugue_extensao_e_pinos": 0,
+    "P06_Casquinha_inferior x REF_Cabo_USB_A_C": 0,
+    "P06_Casquinha_inferior x REF_Conector_USB_A": 0,
+    "P06_Casquinha_inferior x REF_Conector_USB_C": 0,
+    "REF_Carregador_Xiaomi67W x REF_Plugue_extensao_e_pinos": 44,
+    "REF_Carregador_Xiaomi67W x REF_Cabo_USB_A_C": 0,
+    "REF_Carregador_Xiaomi67W x REF_Conector_USB_A": 0,
+    "REF_Carregador_Xiaomi67W x REF_Conector_USB_C": 0,
+    "REF_Plugue_extensao_e_pinos x REF_Cabo_USB_A_C": 0,
+    "REF_Plugue_extensao_e_pinos x REF_Conector_USB_A": 0,
+    "REF_Plugue_extensao_e_pinos x REF_Conector_USB_C": 0,
+    "REF_Cabo_USB_A_C x REF_Conector_USB_A": 10,
+    "REF_Cabo_USB_A_C x REF_Conector_USB_C": 9,
+    "REF_Conector_USB_A x REF_Conector_USB_C": 0
+  },
+  "clearances": {
+    "cabo-casquinha_sup": 3.0166006088256836,
+    "cabo-casquinha_inf": 2.969914436340332,
+    "pinos-casquinha_sup": 2.349909543991089,
+    "pinos-casquinha_inf": 2.349904775619507,
+    "pinos-anel": 3.5318949222564697,
+    "conectorA-casquinhas": 5.294012546539307,
+    "conectorC-casquinhas": 1.9689031839370728,
+    "guia_inf-casquinhas": 1.3967252969741821,
+    "guia_sup-casquinhas": 1.3829314708709717,
+    "carregador-casquinhas": 1.9999971389770508,
+    "capinha-casquinhas": 0.4999971389770508,
+    "cabo-capinha": 0.05005455017089844,
+    "cabo-guia_inf": 0.0727996826171875,
+    "cabo-guia_sup": 6.67523193359375,
+    "carregador-capinha": 0.019998550415039062
+  },
+  "shell_wall_min_sampled": 2.0593798953031937,
+  "shell_wall_p5_sampled": 2.2162970113722054,
+  "macaron_envelope": {
+    "x": 114.4495735168457,
+    "y": 125.74356079101562,
+    "z": 49.817026138305664
+  },
+  "orientation": {
+    "chosen": "horizontal (espessura do carregador alinhada ao eixo do macaron)",
+    "horizontal_thickness": 49.817026138305664,
+    "vertical_estimate": {
+      "footprint_xy": [
+        85.69999694824219,
+        42.0
+      ],
+      "axial_len": 87.87725496292114,
+      "est_thickness": 95.87725496292114,
+      "est_diameter": 103.21968148881456
+    }
+  },
+  "cavity": {
+    "p": 4.0,
+    "k": 0.9,
+    "c": 28.0,
+    "Rc": 57.0,
+    "Hd": 17.862789911177803,
+    "vol": 72701.28397927502,
+    "delta": 5.699999999999998,
+    "posts": [
+      [
+        -14.0,
+        22.85,
+        16.0
+      ],
+      [
+        14.0,
+        22.85,
+        16.0
+      ]
+    ]
+  },
+  "cable": {
+    "k": 5,
+    "turns": 5.409500085169546,
+    "s_end": 896.6030678543516,
+    "z_end": 32.39275038326296,
+    "exitA": [
+      38.05,
+      0.0,
+      16.0
+    ],
+    "exitC": [
+      -37.3,
+      0.0,
+      24.442750383262958
+    ],
+    "L": 932.8917980409502,
+    "L_helix": 896.7918727628544,
+    "L_tails": 36.09992527809587,
+    "rbend_tails": 5.904426208944832,
+    "capacity_max": 1098.673265435504,
+    "turn_len": 165.74601233715484,
+    "rc": 10.05,
+    "n_turn_max_geom": 6.866666666666667,
+    "slack": 67.10820195904978,
+    "min_bend_radius_helix": 10.05,
+    "min_bend_radius_tails": 5.904426208944832
+  },
+  "part_dims": {
+    "P01_Capinha": [
+      52.3,
+      54.7,
+      32.2
+    ],
+    "P02_Guia_inferior_com_docas": [
+      85.7,
+      41.3,
+      42.0
+    ],
+    "P03_Guia_superior": [
+      63.3,
+      6.0,
+      42.0
+    ],
+    "P04_Anel_recheio": [
+      111.58,
+      122.98,
+      9.9
+    ],
+    "P05_Casquinha_superior": [
+      114.45,
+      125.63,
+      22.91
+    ],
+    "P06_Casquinha_inferior": [
+      114.28,
+      125.65,
+      22.91
+    ],
+    "REF_Carregador_Xiaomi67W": [
+      49.3,
+      54.7,
+      28.0
+    ],
+    "REF_Plugue_extensao_e_pinos": [
+      34.0,
+      26.4,
+      20.0
+    ]
+  },
+  "assembly_transform_c": 28.0
+}

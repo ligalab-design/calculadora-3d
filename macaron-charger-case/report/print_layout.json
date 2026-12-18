@@ -1,0 +1,50 @@
+{
+  "P01_Capinha": {
+    "size": [
+      52.3,
+      32.2,
+      54.7
+    ],
+    "orient": "lábio inferior na mesa"
+  },
+  "P02_Guia_inferior_com_docas": {
+    "size": [
+      85.7,
+      42.0,
+      41.3
+    ],
+    "orient": "banda na mesa, docas para cima"
+  },
+  "P03_Guia_superior": {
+    "size": [
+      63.3,
+      42.0,
+      6.0
+    ],
+    "orient": "flange (45°) para cima: banda na mesa"
+  },
+  "P04_Anel_recheio": {
+    "size": [
+      111.58,
+      122.98,
+      9.9
+    ],
+    "orient": "deitado"
+  },
+  "P05_Casquinha_superior": {
+    "size": [
+      114.45,
+      125.63,
+      22.91
+    ],
+    "orient": "borda aberta na mesa, cúpula para cima; suporte interno apenas da mesa"
+  },
+  "P06_Casquinha_inferior": {
+    "size": [
+      114.28,
+      125.65,
+      22.91
+    ],
+    "orient": "borda aberta na mesa, cúpula para cima; suporte interno apenas da mesa"
+  }
+}

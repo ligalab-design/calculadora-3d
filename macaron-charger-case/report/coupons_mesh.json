@@ -1,0 +1,50 @@
+{
+  "T01_Anel_teste": {
+    "non_manifold_edges": 0,
+    "boundary_edges": 0,
+    "duplicate_verts": 0,
+    "volume_mm3": 2248.8,
+    "normals_outward": true,
+    "verts": 2208
+  },
+  "T02_Tampa_teste_folga_0_2": {
+    "non_manifold_edges": 0,
+    "boundary_edges": 0,
+    "duplicate_verts": 0,
+    "volume_mm3": 2114.6,
+    "normals_outward": true,
+    "verts": 1180
+  },
+  "T03_Tampa_teste_folga_0_3": {
+    "non_manifold_edges": 0,
+    "boundary_edges": 0,
+    "duplicate_verts": 0,
+    "volume_mm3": 2091.3,
+    "normals_outward": true,
+    "verts": 1291
+  },
+  "T04_Tampa_teste_folga_0_4": {
+    "non_manifold_edges": 0,
+    "boundary_edges": 0,
+    "duplicate_verts": 0,
+    "volume_mm3": 2068.1,
+    "normals_outward": true,
+    "verts": 1335
+  },
+  "T05_Capinha_trecho_teste": {
+    "non_manifold_edges": 0,
+    "boundary_edges": 0,
+    "duplicate_verts": 0,
+    "volume_mm3": 1848.7,
+    "normals_outward": true,
+    "verts": 426
+  },
+  "T06_Guia_trecho_teste": {
+    "non_manifold_edges": 0,
+    "boundary_edges": 0,
+    "duplicate_verts": 0,
+    "volume_mm3": 3352.9,
+    "normals_outward": true,
+    "verts": 700
+  }
+}
